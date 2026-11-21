@@ -1,0 +1,9 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Livres virtualisés{% endblock %}
+
+{% block body %}
+    <h1>Livres virtualisés</h1>
+    {{ include('books/_search.html.twig') }}
+    {{ include('books/_virtual_listing.html.twig') }}
+{% endblock %}

@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ogmdev\InfiniteListingBundle\Cursor;
+
+final class InvalidCursor extends \RuntimeException
+{
+    public static function malformed(): self
+    {
+        return new self('The cursor is malformed.');
+    }
+
+    public static function forged(): self
+    {
+        return new self('The cursor signature does not match.');
+    }
+
+    public static function boundToAnotherSort(string $listing, string $sort, string $direction): self
+    {
+        return new self(\sprintf('The cursor does not belong to the listing "%s" sorted by "%s" %s.', $listing, $sort, $direction));
+    }
+
+    public static function shapeMismatch(): self
+    {
+        return new self('The cursor does not carry one value per sort column.');
+    }
+}

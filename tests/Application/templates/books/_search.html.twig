@@ -1,0 +1,7 @@
+<form method="get" role="search">
+    <label for="book-search">Rechercher</label>
+    <input id="book-search" type="search" name="q" value="{{ query }}">
+    <input type="hidden" name="sort" value="{{ listing.sort }}">
+    <input type="hidden" name="direction" value="{{ listing.direction }}">
+    <button type="submit">Filtrer</button>
+</form>

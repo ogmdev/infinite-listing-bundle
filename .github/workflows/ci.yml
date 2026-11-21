@@ -1,0 +1,126 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: composer validate --strict --no-check-lock
+      - run: composer update --no-interaction --no-progress
+      - run: composer cs
+      - run: composer phpstan
+      - run: composer rector
+      - run: node --test tests/js/
+
+  tests:
+    name: PHP ${{ matrix.php }} · Symfony ${{ matrix.symfony }} · ${{ matrix.database }}${{ matrix.dependencies == 'lowest' && ' · lowest' || '' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+        symfony: ['8.1', '8.2']
+        database: [sqlite, mysql, mariadb, postgresql]
+        dependencies: [highest]
+        include:
+          - php: '8.4'
+            symfony: '8.1'
+            database: sqlite
+            dependencies: lowest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, pdo_mysql, pdo_pgsql, intl
+          coverage: none
+      - name: Start the database
+        run: |
+          case "${{ matrix.database }}" in
+            mysql)
+              docker run -d --name database -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=listing -p 3306:3306 mysql:8.4
+              echo "DATABASE_URL=mysql://root:root@127.0.0.1:3306/listing?serverVersion=8.4.0&charset=utf8mb4" >> "$GITHUB_ENV" ;;
+            mariadb)
+              docker run -d --name database -e MARIADB_ROOT_PASSWORD=root -e MARIADB_DATABASE=listing -p 3306:3306 mariadb:11.8
+              echo "DATABASE_URL=mysql://root:root@127.0.0.1:3306/listing?serverVersion=11.8.0-MariaDB&charset=utf8mb4" >> "$GITHUB_ENV" ;;
+            postgresql)
+              docker run -d --name database -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=listing -p 5432:5432 postgres:18
+              echo "DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/listing?serverVersion=18&charset=utf8" >> "$GITHUB_ENV" ;;
+          esac
+      - name: Pin Symfony ${{ matrix.symfony }}
+        run: |
+          composer config minimum-stability ${{ matrix.symfony == '8.2' && 'beta' || 'stable' }}
+          composer config prefer-stable true
+          php -r '
+            $composer = json_decode(file_get_contents("composer.json"), true, flags: JSON_THROW_ON_ERROR);
+            foreach (["require", "require-dev"] as $section) {
+                foreach ($composer[$section] as $package => $constraint) {
+                    if (str_starts_with($package, "symfony/") && "^8.1" === $constraint) {
+                        $composer[$section][$package] = "${{ matrix.symfony }}.*";
+                    }
+                }
+            }
+            file_put_contents("composer.json", json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+          '
+      - run: composer update --no-interaction --no-progress ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
+      - run: php tests/Application/bin/console importmap:install --env=test
+      - name: Wait for the database
+        if: matrix.database != 'sqlite'
+        run: |
+          for attempt in $(seq 1 60); do
+            php tests/Application/bin/console dbal:run-sql 'SELECT 1' --env=test > /dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          exit 1
+      - run: vendor/bin/phpunit
+
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, intl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - run: composer update --no-interaction --no-progress
+      - run: php tests/Application/bin/console importmap:install
+      - run: php tests/Application/bin/console demo:fixtures
+      - name: Serve the demo application
+        run: php -S 127.0.0.1:8765 -t tests/Application/public tests/Application/public/index.php > var-server.log 2>&1 &
+      - run: npm ci
+        working-directory: tests/e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests/e2e
+      - run: npx playwright test
+        working-directory: tests/e2e
+        env:
+          E2E_BASE_URL: http://127.0.0.1:8765
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            tests/e2e/test-results
+            var-server.log

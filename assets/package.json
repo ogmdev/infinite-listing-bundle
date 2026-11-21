@@ -1,0 +1,36 @@
+{
+    "name": "@ogmdev/infinite-listing-bundle",
+    "description": "Infinite scroll listings for Symfony UX: Turbo Streams batches and optional virtualization.",
+    "license": "MIT",
+    "version": "0.1.0",
+    "type": "module",
+    "main": "dist/listing_controller.js",
+    "files": [
+        "dist"
+    ],
+    "symfony": {
+        "controllers": {
+            "listing": {
+                "main": "dist/listing_controller.js",
+                "webpackMode": "eager",
+                "fetch": "eager",
+                "enabled": true
+            }
+        },
+        "importmap": {
+            "@hotwired/stimulus": "^3.0.0",
+            "@hotwired/turbo": "^7.1.0 || ^8.0",
+            "@tanstack/virtual-core": "3.19.11"
+        }
+    },
+    "peerDependencies": {
+        "@hotwired/stimulus": "^3.0.0",
+        "@hotwired/turbo": "^7.1.0 || ^8.0",
+        "@tanstack/virtual-core": "^3.19.11"
+    },
+    "peerDependenciesMeta": {
+        "@tanstack/virtual-core": {
+            "optional": true
+        }
+    }
+}

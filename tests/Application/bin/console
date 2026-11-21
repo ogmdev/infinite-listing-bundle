@@ -1,0 +1,16 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use Ogmdev\InfiniteListingBundle\Tests\Application\Kernel;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Component\Console\Input\ArgvInput;
+
+require dirname(__DIR__, 3).'/vendor/autoload.php';
+
+$input = new ArgvInput();
+$environment = $input->getParameterOption(['--env', '-e'], $_SERVER['APP_ENV'] ?? 'dev');
+$kernel = new Kernel(is_string($environment) ? $environment : 'dev', true);
+
+exit((new Application($kernel))->run($input));

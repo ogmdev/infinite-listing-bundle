@@ -1,0 +1,17 @@
+{% extends '@InfiniteListing/listing.html.twig' %}
+
+{% block caption %}<caption>Livres du catalogue, virtualisés</caption>{% endblock %}
+
+{% block head -%}
+    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'title', label: 'Titre'}) }}
+    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'author', label: 'Auteur'}) }}
+    <th scope="col">Note</th>
+{%- endblock %}
+
+{% block row -%}
+    <tr {{ listing_row_attributes(listing, loop.index0) }}>
+        <td>{{ row.title }}</td>
+        <td>{{ row.author ?? '—' }}</td>
+        <td>{{ row.rating ?? '—' }}</td>
+    </tr>
+{%- endblock %}

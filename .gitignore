@@ -1,0 +1,11 @@
+/vendor
+/composer.lock
+/.phpunit.cache
+/.php-cs-fixer.cache
+/var
+/tests/Application/var
+/tests/Application/assets/vendor
+/tests/e2e/node_modules
+/tests/e2e/test-results
+/tests/e2e/playwright-report
+/tests/Application/config/reference.php

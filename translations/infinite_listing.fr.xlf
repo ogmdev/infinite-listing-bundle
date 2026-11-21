@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff xmlns="urn:oasis:names:tc:xliff:document:1.2" version="1.2">
+    <file source-language="en" target-language="fr" datatype="plaintext" original="file.ext">
+        <body>
+            <trans-unit id="pager.loading">
+                <source>pager.loading</source>
+                <target>Chargement…</target>
+            </trans-unit>
+            <trans-unit id="pager.failed">
+                <source>pager.failed</source>
+                <target>Le chargement des lignes suivantes a échoué.</target>
+            </trans-unit>
+            <trans-unit id="pager.retry">
+                <source>pager.retry</source>
+                <target>Réessayer</target>
+            </trans-unit>
+            <trans-unit id="status.loaded">
+                <source>status.loaded</source>
+                <target>%loaded% ligne chargée|%loaded% lignes chargées</target>
+            </trans-unit>
+            <trans-unit id="status.loaded_of">
+                <source>status.loaded_of</source>
+                <target>%loaded% ligne chargée sur %total%|%loaded% lignes chargées sur %total%</target>
+            </trans-unit>
+            <trans-unit id="empty.no_data">
+                <source>empty.no_data</source>
+                <target>Aucune donnée.</target>
+            </trans-unit>
+            <trans-unit id="empty.no_results">
+                <source>empty.no_results</source>
+                <target>Aucun résultat ne correspond à ces critères.</target>
+            </trans-unit>
+        </body>
+    </file>
+</xliff>

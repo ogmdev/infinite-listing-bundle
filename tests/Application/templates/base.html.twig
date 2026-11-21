@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="{{ app.request.locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="csp-nonce" content="{{ app.request.attributes.get('csp_nonce') }}">
+    <title>{% block title %}Infinite listing{% endblock %}</title>
+    <link rel="stylesheet" href="{{ demo_asset('styles/demo.css') }}">
+    {{ importmap('app', {nonce: app.request.attributes.get('csp_nonce')}) }}
+</head>
+<body>
+    <header>
+        <nav aria-label="Démonstration">
+            <a href="{{ path('demo_books') }}">Livres</a>
+            <a href="{{ path('demo_virtual_books') }}">Livres virtualisés</a>
+            <a href="{{ path('demo_documents') }}">Documents</a>
+            <a href="{{ path('demo_grid_books') }}">Grille Sylius</a>
+        </nav>
+    </header>
+    <main>
+        {% block body %}{% endblock %}
+    </main>
+</body>
+</html>

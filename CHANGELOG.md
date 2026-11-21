@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 — unreleased
+
+- Keyset cursor bound to its listing, sort and direction, signed, portable across MySQL, MariaDB,
+  PostgreSQL and SQLite, with `NULL`s placed first or last on every database.
+- Fragment negotiation on `Turbo-Frame` and `Accept`, `422` for a foreign cursor, a `401` entry
+  point decorator for fragments.
+- Turbo Streams batches, a lazy sentinel, a reload of the loaded rows through `until`.
+- Stimulus controller: loading, failure and retry, reload on `401`, `aria-live` announcement,
+  optional virtualization with `@tanstack/virtual-core`.
+- Neutral Twig templates and French and English translations.
+- `infinite_listing/doctrine_orm` driver for sylius/grid-bundle 1.16.

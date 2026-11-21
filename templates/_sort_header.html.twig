@@ -1,0 +1,5 @@
+{%- set element = element ?? 'th' -%}
+{%- set sorted = listing.isSortedBy(key) -%}
+<{{ element }} {{ element == 'th' ? 'scope="col"' : 'role="columnheader"' }}{% if sorted %} aria-sort="{{ listing.ariaSort(key) }}"{% endif %} data-sort-key="{{ key }}">
+    <a href="{{ listing.sortUrl(key) }}" data-sort-state="{{ sorted ? listing.direction : 'none' }}">{{ label }}</a>
+</{{ element }}>

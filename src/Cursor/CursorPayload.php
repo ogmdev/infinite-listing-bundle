@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ogmdev\InfiniteListingBundle\Cursor;
+
+use Ogmdev\InfiniteListingBundle\Listing\Direction;
+
+final readonly class CursorPayload
+{
+    /**
+     * @param list<int|float|string|bool|null> $values
+     */
+    public function __construct(
+        public string $listing,
+        public string $sort,
+        public Direction $direction,
+        public array $values,
+        public int|string $id,
+        public int $position,
+    ) {
+        if ($position < 0) {
+            throw InvalidCursor::malformed();
+        }
+    }
+}

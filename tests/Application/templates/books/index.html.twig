@@ -1,0 +1,9 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Livres{% endblock %}
+
+{% block body %}
+    <h1 id="books-title">Livres</h1>
+    {{ include('books/_search.html.twig') }}
+    {{ include('books/_listing.html.twig') }}
+{% endblock %}

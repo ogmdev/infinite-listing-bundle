@@ -1,0 +1,23 @@
+{% extends '@InfiniteListing/listing.html.twig' %}
+
+{% block head -%}
+    {%- for field in grid.definition.enabledFields|sort((a, b) => a.position <=> b.position) -%}
+        {%- if field.sortable is not null -%}
+            {%- set sorting = grid.isSortedBy(field.name) ? grid.getSortingOrder(field.name) : null -%}
+            {%- set query = app.request.query.all|filter((value, name) => name not in ['cursor', 'until', 'sorting'])|merge({sorting: {(field.name): sorting == 'asc' ? 'desc' : 'asc'}}) -%}
+            <th scope="col"{% if sorting %} aria-sort="{{ sorting == 'asc' ? 'ascending' : 'descending' }}"{% endif %} data-sort-key="{{ field.name }}">
+                <a href="{{ app.request.baseUrl ~ app.request.pathInfo }}?{{ query|url_encode }}" data-sort-state="{{ sorting ?? 'none' }}">{{ field.label|trans }}</a>
+            </th>
+        {%- else -%}
+            <th scope="col">{{ field.label|trans }}</th>
+        {%- endif -%}
+    {%- endfor -%}
+{%- endblock %}
+
+{% block row -%}
+    <tr {{ listing_row_attributes(listing, loop.index0) }}>
+        {%- for field in grid.definition.enabledFields|sort((a, b) => a.position <=> b.position) -%}
+            <td>{{ sylius_grid_render_field(grid, field, row) }}</td>
+        {%- endfor -%}
+    </tr>
+{%- endblock %}

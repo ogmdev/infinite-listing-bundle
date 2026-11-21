@@ -1,0 +1,12 @@
+{% extends 'base.html.twig' %}
+
+{% block body %}
+    <h1>Connexion</h1>
+    <form method="post" action="{{ path('demo_login') }}">
+        <label for="username">Identifiant</label>
+        <input id="username" name="_username" autocomplete="username">
+        <label for="password">Mot de passe</label>
+        <input id="password" type="password" name="_password" autocomplete="current-password">
+        <button type="submit">Se connecter</button>
+    </form>
+{% endblock %}
