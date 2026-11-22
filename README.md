@@ -207,18 +207,31 @@ grid from a controller using the responder.
 ## Keyset and NULLs
 
 MySQL, MariaDB and SQLite sort `NULL` lowest, PostgreSQL highest, and neither MySQL nor DQL knows
-`NULLS FIRST/LAST`. The bundle reads the platform:
+`NULLS FIRST/LAST`.
 
-- when the requested placement is the native one, the `ORDER BY` stays plain and an index serves it;
-- otherwise a hidden `CASE WHEN x IS NULL THEN 1 ELSE 0 END` key comes first.
+When the leading column of the sort is nullable, the bundle reads it in two segments: the rows
+where it holds a value, then the rows where it is `NULL` (the other way round with
+`Nulls::First`). Each segment is one query in the plain order of an index on `(x, …, id)`, without
+`CASE`. A batch whose first segment returns fewer rows than it needs reads the next one too: the
+batch that crosses from one segment to the other, and, with `Nulls::First`, the first batch when
+fewer `NULL`s than a batch exist. The placement of the `NULL`s is then free on every database.
 
-The seek condition is built from boolean predicates only, column by column, ending on the
-identifier:
+A nullable column further in the sort follows the platform: when the requested placement is the
+native one, the `ORDER BY` stays plain; otherwise a hidden `CASE WHEN x IS NULL THEN 1 ELSE 0 END`
+key comes before it, and no index serves that order.
+
+Within a segment, the seek condition is built from boolean predicates only, column by column,
+ending on the identifier, and opens with a redundant bound on the leading column:
 
 ```
-(x > :x) OR (x IS NULL) OR (x = :x AND (… OR id > :id))   -- NULLs last, cursor on a value
-(x IS NULL AND (… OR id > :id))                            -- NULLs last, cursor on a NULL
+x >= :x AND ((x > :x) OR (x = :x AND (… OR id > :id)))
 ```
+
+A database does not turn the disjunction into an index range: alone, it would read every row
+before the cursor, as an `OFFSET` does. The bound starts the index scan at the cursor, so a batch
+costs the same at any depth. MySQL and MariaDB also seek within the rows that share the leading
+value; PostgreSQL and SQLite filter them, so a batch there reads at most the rows sharing the
+cursor's leading value: lead with a selective column for a long list.
 
 Each value is bound with the binding type of its column's Doctrine type, so a UUID stored as text
 or as binary compares as it is stored. The cursor is base64url JSON signed with HMAC-SHA256: it

@@ -85,7 +85,25 @@ final readonly class SeekCondition
             $condition = '('.implode(' OR ', $strictly).')';
         }
 
+        $bound = [] === $columns ? null : self::leadingBound($columns[0], $values[0], $operator, $parameterPrefix.'0', $after);
+        if (null !== $bound) {
+            $condition = \sprintf('(%s AND %s)', $bound, $condition);
+        }
+
         return new self($condition, $parameters);
+    }
+
+    private static function leadingBound(ResolvedColumn $column, int|float|string|bool|null $value, string $operator, string $parameter, bool $after): ?string
+    {
+        if (null === $value) {
+            return null;
+        }
+
+        $bound = \sprintf('%s %s= :%s', $column->expression, $operator, $parameter);
+
+        return $column->nullable && $column->nulls === ($after ? Nulls::Last : Nulls::First)
+            ? \sprintf('(%s OR %s IS NULL)', $bound, $column->expression)
+            : $bound;
     }
 
     private static function parameterType(int|float|string|bool $value): ParameterType

@@ -18,9 +18,9 @@ final readonly class ColumnResolver
     private const string PATH = '/^\s*([A-Za-z_]\w*)\.([A-Za-z_][\w.]*)\s*$/';
 
     /**
-     * @param list<Column> $columns
+     * @param non-empty-list<Column> $columns
      *
-     * @return list<ResolvedColumn>
+     * @return non-empty-list<ResolvedColumn>
      */
     public function resolve(QueryBuilder $queryBuilder, array $columns): array
     {

@@ -3,7 +3,9 @@
 ## 0.1.0 — unreleased
 
 - Keyset cursor bound to its listing, sort and direction, signed, portable across MySQL, MariaDB,
-  PostgreSQL and SQLite, with `NULL`s placed first or last on every database.
+  PostgreSQL and SQLite, with `NULL`s placed first or last on every database. Its seek condition
+  opens with a range on the leading column, so an index starts the scan at the cursor, and a
+  nullable leading column is read in two segments, values then `NULL`s, each in index order.
 - Fragment negotiation on `Turbo-Frame` and `Accept`, `422` for a foreign cursor, a `401` entry
   point decorator for fragments.
 - Turbo Streams batches, a lazy sentinel, a reload of the loaded rows through `until`.

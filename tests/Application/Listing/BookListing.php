@@ -17,6 +17,7 @@ use Ogmdev\InfiniteListingBundle\Listing\Nulls;
 #[SortKey('author', ['b.author', 'b.title'])]
 #[SortKey('published', 'b.publishedAt', defaultDirection: Direction::Desc)]
 #[SortKey('rating', new Column('b.rating', nulls: Nulls::First))]
+#[SortKey('author-rating', ['b.author', new Column('b.rating', nulls: Nulls::First)])]
 final readonly class BookListing implements ListingSource
 {
     public function __construct(private BookQuery $books)

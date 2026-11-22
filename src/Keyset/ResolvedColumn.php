@@ -25,4 +25,9 @@ final readonly class ResolvedColumn
     {
         return new self($this->expression, $this->type, $this->nulls, $this->nullable, $bindingType);
     }
+
+    public function asNotNullable(): self
+    {
+        return new self($this->expression, $this->type, $this->nulls, false, $this->bindingType);
+    }
 }

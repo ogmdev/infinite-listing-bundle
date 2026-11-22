@@ -32,7 +32,7 @@ final class KeysetWalkTest extends KernelTestCase
      */
     public static function walks(): iterable
     {
-        foreach (['title', 'author', 'published', 'rating'] as $sort) {
+        foreach (['title', 'author', 'published', 'rating', 'author-rating'] as $sort) {
             foreach (Direction::cases() as $direction) {
                 foreach ([1, 7, 25] as $batchSize) {
                     yield \sprintf('books by %s %s in batches of %d', $sort, $direction->value, $batchSize) => ['books', $sort, $direction, $batchSize];
@@ -92,19 +92,35 @@ final class KeysetWalkTest extends KernelTestCase
         }
     }
 
-    public function testUntilReloadsEveryLoadedRowInOneBatch(): void
+    /**
+     * @return iterable<string, array{string, Direction, int, bool, bool}>
+     */
+    public static function loadedBatches(): iterable
+    {
+        yield 'author, cursor among the authors' => ['author', Direction::Desc, 3, false, false];
+        yield 'author, NULLs last, cursor among the books without author' => ['author', Direction::Desc, 17, true, true];
+        yield 'rating, NULLs first, cursor among the ratings' => ['rating', Direction::Asc, 6, false, true];
+    }
+
+    #[DataProvider('loadedBatches')]
+    public function testUntilReloadsEveryLoadedRowInOneBatch(string $sort, Direction $direction, int $loadedBatches, bool $cursorOnNull, bool $crossesSegments): void
     {
         $walker = $this->walker();
         $definition = $walker->definition('books', 25);
-        $batch = $walker->batch($definition, 'author', Direction::Desc);
+        $batch = $walker->batch($definition, $sort, $direction);
         $ids = $batch->rowIds;
-        for ($batchIndex = 1; $batchIndex < 3; ++$batchIndex) {
-            $batch = $walker->batch($definition, 'author', Direction::Desc, $batch->nextCursor);
+        for ($batchIndex = 1; $batchIndex < $loadedBatches; ++$batchIndex) {
+            $batch = $walker->batch($definition, $sort, $direction, $batch->nextCursor);
             $ids = [...$ids, ...$batch->rowIds];
         }
+        $reloaded = $walker->batch($definition, $sort, $direction, until: $batch->lastCursor);
+        $sortValues = array_map(
+            static fn (mixed $book): mixed => $book instanceof Book ? ('author' === $sort ? $book->author : $book->rating) : throw new \LogicException('The books listing reads books.'),
+            $reloaded->rows,
+        );
 
-        $reloaded = $walker->batch($definition, 'author', Direction::Desc, until: $batch->lastCursor);
-
+        self::assertSame($cursorOnNull, [null] === \array_slice($sortValues, -1));
+        self::assertSame($crossesSegments, \in_array(null, $sortValues, true) && [] !== array_filter($sortValues, static fn (mixed $value): bool => null !== $value));
         self::assertSame($ids, $reloaded->rowIds);
         self::assertSame($batch->lastCursor, $reloaded->nextCursor);
         self::assertSame(0, $reloaded->offset);
@@ -158,6 +174,10 @@ final class KeysetWalkTest extends KernelTestCase
             'title' => [$title],
             'author' => [['value' => static fn (Book $book): ?string => $book->author, 'nulls' => Nulls::Last], $title],
             'published' => [['value' => static fn (Book $book): ?\DateTimeImmutable => $book->publishedAt, 'nulls' => Nulls::Last]],
+            'author-rating' => [
+                ['value' => static fn (Book $book): ?string => $book->author, 'nulls' => Nulls::Last],
+                ['value' => static fn (Book $book): ?int => $book->rating, 'nulls' => Nulls::First],
+            ],
             default => [['value' => static fn (Book $book): ?int => $book->rating, 'nulls' => Nulls::First]],
         };
 

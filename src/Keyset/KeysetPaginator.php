@@ -10,6 +10,7 @@ use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
+use Ogmdev\InfiniteListingBundle\Cursor\InvalidCursor;
 use Ogmdev\InfiniteListingBundle\Listing\Batch;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingDefinition;
@@ -43,28 +44,11 @@ final readonly class KeysetPaginator
 
         $total = $window->withTotal ? $this->count(clone $queryBuilder) : null;
 
-        $query = clone $queryBuilder;
-        $query->resetDQLPart('orderBy');
-        $this->order($query, $columns, $identifier, $window->direction, $platform);
-
-        if ($window->after instanceof CursorPayload) {
-            $this->restrict($query, SeekCondition::after($columns, $identifier, $window->direction, $window->after->values, $window->after->id, 'il_a'));
-        }
-
-        if ($window->until instanceof CursorPayload) {
-            $this->restrict($query, SeekCondition::atOrBefore($columns, $identifier, $window->direction, $window->until->values, $window->until->id, 'il_u'));
-            $limit = $definition->untilMaxRows;
-        } else {
-            $limit = $definition->batchSize;
-        }
-
-        $results = $query->setFirstResult(0)->setMaxResults($limit + 1)->getQuery()->getResult();
-        if (!\is_array($results)) {
-            throw new \LogicException('The listing query must return a list.');
-        }
+        $limit = $window->until instanceof CursorPayload ? $definition->untilMaxRows : $definition->batchSize;
+        $results = $this->read($queryBuilder, $columns, $identifier, $window, $limit, $platform);
 
         $more = \count($results) > $limit;
-        $results = \array_slice(array_values($results), 0, $limit);
+        $results = \array_slice($results, 0, $limit);
 
         $entities = [];
         $rowIds = [];
@@ -101,19 +85,81 @@ final readonly class KeysetPaginator
     }
 
     /**
+     * @param non-empty-list<ResolvedColumn> $columns
+     *
+     * @return list<mixed>
+     */
+    private function read(QueryBuilder $queryBuilder, array $columns, ResolvedColumn $identifier, Window $window, int $limit, AbstractPlatform $platform): array
+    {
+        foreach ([$window->after, $window->until] as $cursor) {
+            if ($cursor instanceof CursorPayload && \count($cursor->values) !== \count($columns)) {
+                throw InvalidCursor::shapeMismatch();
+            }
+        }
+
+        $segments = Segment::of($columns);
+        $first = $window->after instanceof CursorPayload ? $this->segmentHolding($segments, $window->after) : 0;
+        $last = $window->until instanceof CursorPayload ? $this->segmentHolding($segments, $window->until) : \count($segments) - 1;
+
+        $results = [];
+        for ($position = $first; $position <= $last && \count($results) <= $limit; ++$position) {
+            $segment = $segments[$position];
+            $query = clone $queryBuilder;
+            $query->resetDQLPart('orderBy');
+            if (null !== $segment->condition) {
+                $query->andWhere($segment->condition);
+            }
+            $this->order($query, $columns, $segment, $identifier, $window->direction, $platform);
+
+            if ($position === $first && $window->after instanceof CursorPayload) {
+                $this->restrict($query, SeekCondition::after($segment->ordered, $identifier, $window->direction, $segment->seekValues($window->after), $window->after->id, 'il_a'));
+            }
+            if ($position === $last && $window->until instanceof CursorPayload) {
+                $this->restrict($query, SeekCondition::atOrBefore($segment->ordered, $identifier, $window->direction, $segment->seekValues($window->until), $window->until->id, 'il_u'));
+            }
+
+            $rows = $query->setFirstResult(0)->setMaxResults($limit + 1 - \count($results))->getQuery()->getResult();
+            if (!\is_array($rows)) {
+                throw new \LogicException('The listing query must return a list.');
+            }
+            array_push($results, ...array_values($rows));
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param non-empty-list<Segment> $segments
+     */
+    private function segmentHolding(array $segments, CursorPayload $cursor): int
+    {
+        foreach ($segments as $position => $segment) {
+            if ($segment->holds($cursor)) {
+                return $position;
+            }
+        }
+
+        throw InvalidCursor::shapeMismatch();
+    }
+
+    /**
      * @param list<ResolvedColumn> $columns
      */
-    private function order(QueryBuilder $query, array $columns, ResolvedColumn $identifier, Direction $direction, AbstractPlatform $platform): void
+    private function order(QueryBuilder $query, array $columns, Segment $segment, ResolvedColumn $identifier, Direction $direction, AbstractPlatform $platform): void
     {
         $native = NullOrdering::nativePlacement($platform, $direction);
 
         foreach ($columns as $index => $column) {
-            if ($column->nullable && $column->nulls !== $native) {
-                $flag = self::NULL_FLAG_ALIAS.$index;
-                $query->addSelect(\sprintf('CASE WHEN %s IS NULL THEN 1 ELSE 0 END AS HIDDEN %s', $column->expression, $flag));
-                $query->addOrderBy($flag, SortOrder::of(Nulls::Last === $column->nulls ? Direction::Asc : Direction::Desc));
-            }
             $query->addSelect(\sprintf('%s AS %s', $column->expression, self::VALUE_ALIAS.$index));
+            $ordered = $segment->ordered[$index - $segment->skipped] ?? null;
+            if (null === $ordered) {
+                continue;
+            }
+            if ($ordered->nullable && $ordered->nulls !== $native) {
+                $flag = self::NULL_FLAG_ALIAS.$index;
+                $query->addSelect(\sprintf('CASE WHEN %s IS NULL THEN 1 ELSE 0 END AS HIDDEN %s', $ordered->expression, $flag));
+                $query->addOrderBy($flag, SortOrder::of(Nulls::Last === $ordered->nulls ? Direction::Asc : Direction::Desc));
+            }
             $query->addOrderBy(self::VALUE_ALIAS.$index, SortOrder::of($direction));
         }
 
