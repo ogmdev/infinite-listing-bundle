@@ -29,6 +29,9 @@ jobs:
       - run: php tests/Application/bin/console lint:twig templates tests/Application/templates --env=test
       - run: php tests/Application/bin/console lint:xliff translations --env=test
       - run: php tests/Application/bin/console lint:container --env=test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
       - run: node --test tests/js/*.test.js
 
   tests:
@@ -102,7 +105,7 @@ jobs:
           coverage: none
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
+          node-version: '26'
           cache: npm
           cache-dependency-path: tests/e2e/package-lock.json
       - run: composer update --no-interaction --no-progress
