@@ -7,34 +7,34 @@ namespace Ogmdev\InfiniteListingBundle\DependencyInjection\Compiler;
 use Ogmdev\InfiniteListingBundle\Attribute\AsInfiniteListing;
 use Ogmdev\InfiniteListingBundle\Attribute\Column;
 use Ogmdev\InfiniteListingBundle\Attribute\SortKey;
-use Ogmdev\InfiniteListingBundle\InfiniteListingBundle;
 use Ogmdev\InfiniteListingBundle\Listing\ListingDefinition;
-use Ogmdev\InfiniteListingBundle\Listing\ListingRegistry;
 use Ogmdev\InfiniteListingBundle\Listing\ListingSource;
+use Ogmdev\InfiniteListingBundle\OgmdevInfiniteListingBundle;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\Compiler\ServiceLocatorTagPass;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Exception\InvalidArgumentException;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
- * @phpstan-import-type DefinitionShape from ListingDefinition
+ * @internal
  */
 final class ListingPass implements CompilerPassInterface
 {
     public function process(ContainerBuilder $container): void
     {
-        if (!$container->hasDefinition(ListingRegistry::class)) {
+        if (!$container->hasDefinition('ogmdev_infinite_listing.registry')) {
             return;
         }
 
-        /** @var array{batchSize: int, untilMaxRows: int, countTotal: bool, virtualize: bool, overscan: int, estimatedRowHeight: int} $defaults */
-        $defaults = $container->getParameter('infinite_listing.defaults');
+        /** @var array{batchSize: mixed, untilMaxRows: mixed, countTotal: mixed, virtualize: mixed, overscan: mixed, estimatedRowHeight: mixed} $defaults */
+        $defaults = $container->getParameter(OgmdevInfiniteListingBundle::DEFAULTS_PARAMETER);
         $definitions = [];
         $namesByClass = [];
         $sources = [];
 
-        foreach (array_keys($container->findTaggedServiceIds(InfiniteListingBundle::SOURCE_TAG)) as $serviceId) {
+        foreach (array_keys($container->findTaggedServiceIds(OgmdevInfiniteListingBundle::SOURCE_TAG)) as $serviceId) {
             $class = $container->getParameterBag()->resolveValue($container->getDefinition($serviceId)->getClass() ?? $serviceId);
             $reflection = \is_string($class) ? $container->getReflectionClass($class, false) : null;
             if (!$reflection instanceof \ReflectionClass) {
@@ -43,36 +43,32 @@ final class ListingPass implements CompilerPassInterface
             if (!$reflection->implementsInterface(ListingSource::class)) {
                 throw new InvalidArgumentException(\sprintf('The infinite listing "%s" must implement %s.', $reflection->getName(), ListingSource::class));
             }
-
-            $definition = $this->definition($reflection, $defaults);
-            if (isset($definitions[$definition['name']])) {
-                throw new InvalidArgumentException(\sprintf('Two infinite listings are named "%s": %s and %s.', $definition['name'], $definitions[$definition['name']]['source'], $reflection->getName()));
+            $listing = ($reflection->getAttributes(AsInfiniteListing::class)[0] ?? null)?->newInstance();
+            if (!$listing instanceof AsInfiniteListing) {
+                throw new InvalidArgumentException(\sprintf('The infinite listing "%s" needs the #[AsInfiniteListing] attribute.', $reflection->getName()));
+            }
+            if (isset($definitions[$listing->name])) {
+                throw new InvalidArgumentException(\sprintf('Two infinite listings are named "%s": %s and %s.', $listing->name, array_search($listing->name, $namesByClass, true), $reflection->getName()));
             }
 
-            ListingDefinition::fromArray($definition);
-            $definitions[$definition['name']] = $definition;
-            $namesByClass[$reflection->getName()] = $definition['name'];
-            $sources[$definition['name']] = new Reference($serviceId);
+            $definitions[$listing->name] = $this->definition($container, $reflection, $listing, $defaults);
+            $namesByClass[$reflection->getName()] = $listing->name;
+            $sources[$listing->name] = new Reference($serviceId);
         }
 
-        $container->getDefinition(ListingRegistry::class)
+        $container->getDefinition('ogmdev_infinite_listing.registry')
             ->setArgument(0, $definitions)
             ->setArgument(1, $namesByClass)
             ->setArgument(2, ServiceLocatorTagPass::register($container, $sources));
     }
 
     /**
-     * @param \ReflectionClass<object>                                                                                             $reflection
-     * @param array{batchSize: int, untilMaxRows: int, countTotal: bool, virtualize: bool, overscan: int, estimatedRowHeight: int} $defaults
-     *
-     * @return DefinitionShape
+     * @param \ReflectionClass<object>                                                                                                       $reflection
+     * @param array{batchSize: mixed, untilMaxRows: mixed, countTotal: mixed, virtualize: mixed, overscan: mixed, estimatedRowHeight: mixed} $defaults
      */
-    private function definition(\ReflectionClass $reflection, array $defaults): array
+    private function definition(ContainerBuilder $container, \ReflectionClass $reflection, AsInfiniteListing $listing, array $defaults): Definition
     {
-        $listing = ($reflection->getAttributes(AsInfiniteListing::class)[0] ?? null)?->newInstance();
-        if (!$listing instanceof AsInfiniteListing) {
-            throw new InvalidArgumentException(\sprintf('The infinite listing "%s" needs the #[AsInfiniteListing] attribute.', $reflection->getName()));
-        }
+        $literal = $container->getParameterBag()->escapeValue(...);
 
         $sortKeys = [];
         foreach ($reflection->getAttributes(SortKey::class) as $attribute) {
@@ -80,20 +76,21 @@ final class ListingPass implements CompilerPassInterface
             if (isset($sortKeys[$sortKey->name])) {
                 throw new InvalidArgumentException(\sprintf('The infinite listing "%s" declares the sort key "%s" twice.', $reflection->getName(), $sortKey->name));
             }
-            $sortKeys[$sortKey->name] = [
-                'defaultDirection' => $sortKey->defaultDirection?->value,
-                'columns' => array_map(static fn (Column $column): array => [
-                    'expression' => $column->expression,
-                    'type' => $column->type,
-                    'nulls' => $column->nulls->value,
-                    'nullable' => $column->nullable,
-                ], $sortKey->columns),
-            ];
+            $sortKeys[$sortKey->name] = new Definition(SortKey::class, [
+                $literal($sortKey->name),
+                array_map(
+                    static fn (Column $column): Definition => new Definition(Column::class, [$literal($column->expression), $literal($column->type), $column->nulls, $column->nullable]),
+                    $sortKey->columns,
+                ),
+                $sortKey->defaultDirection,
+            ]);
         }
 
         if ([] === $sortKeys) {
             throw new InvalidArgumentException(\sprintf('The infinite listing "%s" needs at least one #[SortKey].', $reflection->getName()));
         }
+
+        ListingDefinition::assertNameAndDefaultSort($listing->name, array_keys($sortKeys), $listing->defaultSort);
 
         $parameters = [
             'sort' => $listing->sortParameter,
@@ -105,20 +102,20 @@ final class ListingPass implements CompilerPassInterface
             throw new InvalidArgumentException(\sprintf('The query parameters of the infinite listing "%s" must have distinct names.', $reflection->getName()));
         }
 
-        return [
-            'name' => $listing->name,
-            'source' => $reflection->getName(),
-            'defaultSort' => $listing->defaultSort,
-            'defaultDirection' => $listing->defaultDirection->value,
-            'batchSize' => $listing->batchSize ?? $defaults['batchSize'],
-            'untilMaxRows' => $defaults['untilMaxRows'],
-            'countTotal' => $listing->countTotal ?? $defaults['countTotal'],
-            'virtualize' => $listing->virtualize ?? $defaults['virtualize'],
-            'overscan' => $listing->overscan ?? $defaults['overscan'],
-            'estimatedRowHeight' => $listing->estimatedRowHeight ?? $defaults['estimatedRowHeight'],
-            'singleRowRecords' => $listing->singleRowRecords,
-            'parameters' => $parameters,
-            'sortKeys' => $sortKeys,
-        ];
+        return new Definition(ListingDefinition::class, [
+            $listing->name,
+            $reflection->getName(),
+            $literal($sortKeys),
+            $literal($listing->defaultSort),
+            $listing->defaultDirection,
+            $listing->batchSize ?? $defaults['batchSize'],
+            $defaults['untilMaxRows'],
+            $listing->countTotal ?? $defaults['countTotal'],
+            $listing->virtualize ?? $defaults['virtualize'],
+            $listing->overscan ?? $defaults['overscan'],
+            $listing->estimatedRowHeight ?? $defaults['estimatedRowHeight'],
+            $listing->singleRowRecords,
+            $literal($parameters),
+        ]);
     }
 }

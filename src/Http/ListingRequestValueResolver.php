@@ -7,14 +7,15 @@ namespace Ogmdev\InfiniteListingBundle\Http;
 use Ogmdev\InfiniteListingBundle\Attribute\MapListing;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
-use Ogmdev\InfiniteListingBundle\Cursor\InvalidCursor;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingRegistry;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
 use Symfony\Component\HttpKernel\ControllerMetadata\ArgumentMetadata;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
+/**
+ * @internal
+ */
 final readonly class ListingRequestValueResolver implements ValueResolverInterface
 {
     public function __construct(
@@ -58,11 +59,7 @@ final readonly class ListingRequestValueResolver implements ValueResolverInterfa
             return null;
         }
 
-        try {
-            return $this->cursors->decode($cursor, $listing, $sort, $direction);
-        } catch (InvalidCursor $invalid) {
-            throw new UnprocessableEntityHttpException($invalid->getMessage(), $invalid);
-        }
+        return $this->cursors->decode($cursor, $listing, $sort, $direction);
     }
 
     private function stringParameter(Request $request, string $name): ?string

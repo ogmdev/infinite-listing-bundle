@@ -7,10 +7,11 @@ namespace Ogmdev\InfiniteListingBundle\Http;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\UX\Turbo\TurboBundle;
 
+/**
+ * @internal
+ */
 final readonly class FragmentRequest
 {
-    public const string STREAM_MEDIA_TYPE = TurboBundle::STREAM_MEDIA_TYPE;
-
     public static function isFragment(Request $request): bool
     {
         return $request->headers->has('Turbo-Frame') || self::acceptsStream($request);
@@ -23,6 +24,6 @@ final readonly class FragmentRequest
 
     private static function acceptsStream(Request $request): bool
     {
-        return str_contains((string) $request->headers->get('Accept'), self::STREAM_MEDIA_TYPE);
+        return str_contains((string) $request->headers->get('Accept'), TurboBundle::STREAM_MEDIA_TYPE);
     }
 }

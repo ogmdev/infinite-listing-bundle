@@ -31,10 +31,11 @@ final readonly class ColumnResolver
 
             return new ResolvedColumn(
                 trim($column->expression),
-                $column->type ?? $mapping['type'] ?? null,
+                $mapping['type'] ?? $column->type,
                 $column->nulls,
                 $column->nullable ?? $mapping['nullable'] ?? true,
                 inListedTable: $mapping['inListedTable'] ?? false,
+                mappedField: null !== $mapping,
             );
         }, $columns);
     }
@@ -48,7 +49,7 @@ final readonly class ColumnResolver
         }
         $field = $metadata->getSingleIdentifierFieldName();
 
-        return new ResolvedColumn($alias.'.'.$field, $metadata->getTypeOfField($field), Nulls::Last, false);
+        return new ResolvedColumn($alias.'.'.$field, $metadata->getTypeOfField($field), Nulls::Last, false, mappedField: true);
     }
 
     /**

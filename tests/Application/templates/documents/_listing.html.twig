@@ -1,11 +1,11 @@
-{% extends '@InfiniteListing/listing.html.twig' %}
+{% extends '@OgmdevInfiniteListing/listing.html.twig' %}
 
 {% block table -%}
     <div role="table" aria-label="Documents"{% if listing.ariaRowCount is not null %} aria-rowcount="{{ listing.ariaRowCount }}"{% endif %}>
         <div role="rowgroup">
             <div role="row" aria-rowindex="1">
-                {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'date', label: 'Date', element: 'div'}) }}
-                {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'label', label: 'Libellé', element: 'div'}) }}
+                {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'date', label: 'Date', element: 'div'}) }}
+                {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'label', label: 'Libellé', element: 'div'}) }}
             </div>
         </div>
         <div role="rowgroup" id="{{ listing.rowsId }}" {{ stimulus_target(controller, 'rows') }}>{{ block('row_list') }}</div>

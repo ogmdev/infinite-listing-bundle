@@ -52,14 +52,6 @@ export class VirtualWindow {
         this.#estimatedRowHeight = estimatedRowHeight;
     }
 
-    get count() {
-        return this.#store.count;
-    }
-
-    get mounted() {
-        return this.#nodes.size;
-    }
-
     start() {
         this.#top = createSpacer(this.#spacerTemplate);
         this.#bottom = createSpacer(this.#spacerTemplate);

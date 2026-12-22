@@ -1,0 +1,29 @@
+{%- block listing_attributes -%}
+    data-infinite-listing="{{ listing.prefix }}" aria-busy="false"
+    {{ stimulus_controller(controller, {
+        prefix: listing.prefix,
+        total: listing.total ?? -1,
+        loaded: listing.loaded,
+        lastCursor: listing.lastCursor ?? '',
+        reloadUrl: listing.reloadUrl,
+        untilParameter: listing.untilParameter,
+        virtualize: listing.virtualize,
+        overscan: listing.overscan,
+        estimatedRowHeight: listing.estimatedRowHeight,
+        locale: app.locale|replace({'_': '-'}),
+        messages: listing_status_messages(),
+    })
+        |stimulus_action(controller, 'requestStarted', 'turbo:before-fetch-request')
+        |stimulus_action(controller, 'responseReceived', 'turbo:before-fetch-response')
+        |stimulus_action(controller, 'requestFailed', 'turbo:fetch-request-error')
+        |stimulus_action(controller, 'frameMissing', 'turbo:frame-missing') }}
+{%- endblock -%}
+{%- block row_list -%}
+    {%- for row in listing.rows -%}
+        {{ block('row') }}
+    {%- endfor -%}
+{%- endblock -%}
+{%- block row %}{% endblock -%}
+{%- block next_frame -%}
+    <turbo-frame id="{{ listing.pagerId }}" loading="lazy" src="{{ listing.nextUrl }}">{{ 'pager.loading'|trans({}, 'ogmdev_infinite_listing') }}</turbo-frame>
+{%- endblock -%}

@@ -10,7 +10,6 @@ use Ogmdev\InfiniteListingBundle\Attribute\Column;
 use Ogmdev\InfiniteListingBundle\Attribute\SortKey;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
-use Ogmdev\InfiniteListingBundle\Cursor\InvalidCursor;
 use Ogmdev\InfiniteListingBundle\Http\FragmentRequest;
 use Ogmdev\InfiniteListingBundle\Http\ListingRequest;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
@@ -22,8 +21,10 @@ use Sylius\Component\Grid\Data\ExpressionBuilderInterface;
 use Sylius\Component\Grid\Parameters;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
+/**
+ * @internal
+ */
 final readonly class KeysetDataSource implements DataSourceInterface
 {
     private const string CURSOR_PARAMETER = 'cursor';
@@ -97,12 +98,7 @@ final readonly class KeysetDataSource implements DataSourceInterface
             $parameters->all(),
         );
 
-        try {
-            $batch = $this->paginator->fetch($definition, $queryBuilder, $listingRequest->window());
-        } catch (InvalidCursor $invalid) {
-            throw new UnprocessableEntityHttpException($invalid->getMessage(), $invalid);
-        }
-
+        $batch = $this->paginator->fetch($definition, $queryBuilder, $listingRequest->window());
         $criteria = $parameters->get('criteria', []);
 
         return new ListingView($listingRequest, $batch, \is_array($criteria) && [] !== array_filter($criteria, self::isActiveCriterion(...)));
@@ -151,11 +147,7 @@ final readonly class KeysetDataSource implements DataSourceInterface
             return null;
         }
 
-        try {
-            return $this->cursors->decode($cursor, $this->listing, $sort, $direction);
-        } catch (InvalidCursor $invalid) {
-            throw new UnprocessableEntityHttpException($invalid->getMessage(), $invalid);
-        }
+        return $this->cursors->decode($cursor, $this->listing, $sort, $direction);
     }
 
     private static function isActiveCriterion(mixed $criterion): bool

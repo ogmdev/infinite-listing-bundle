@@ -8,6 +8,9 @@ use Ogmdev\InfiniteListingBundle\Keyset\RowFunction;
 use Symfony\Component\DependencyInjection\Compiler\CompilerPassInterface;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 
+/**
+ * @internal
+ */
 final class RowFunctionPass implements CompilerPassInterface
 {
     public function process(ContainerBuilder $container): void

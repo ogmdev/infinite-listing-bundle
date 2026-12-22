@@ -38,6 +38,7 @@ final class ListingHttpTest extends WebTestCase
         self::assertSame('lazy', Html::one($page, 'turbo-frame#books-next')->getAttribute('loading'));
         self::assertSame('false', Html::one($page, '[data-infinite-listing="books"]')->getAttribute('aria-busy'));
         self::assertSame('600', Html::one($page, '[data-infinite-listing="books"]')->getAttribute(self::VALUE.'total-value'));
+        self::assertSame('fr-FR', Html::one($page, '[data-infinite-listing="books"]')->getAttribute(self::VALUE.'locale-value'));
         self::assertNotNull($page->querySelector('[role="status"][aria-live="polite"]'));
         self::assertSame('Réessayer', trim(Html::one($page, 'button[hidden]')->textContent ?? ''));
     }
@@ -82,7 +83,7 @@ final class ListingHttpTest extends WebTestCase
         $client = $this->client();
         $client->request('GET', '/books', server: ['HTTP_ACCEPT' => self::STREAM.', text/html']);
 
-        self::assertSame(self::STREAM.'; charset=utf-8', $client->getResponse()->headers->get('Content-Type'));
+        self::assertSame(self::STREAM.'; charset=UTF-8', $client->getResponse()->headers->get('Content-Type'));
     }
 
     public function testACursorOfAnotherSortIsRefusedWith422(): void
@@ -182,7 +183,7 @@ final class ListingHttpTest extends WebTestCase
     {
         $client->request('GET', $url, server: ['HTTP_TURBO_FRAME' => $frame]);
         self::assertResponseIsSuccessful();
-        self::assertSame(self::STREAM.'; charset=utf-8', $client->getResponse()->headers->get('Content-Type'));
+        self::assertSame(self::STREAM.'; charset=UTF-8', $client->getResponse()->headers->get('Content-Type'));
 
         return Html::parse((string) $client->getResponse()->getContent());
     }

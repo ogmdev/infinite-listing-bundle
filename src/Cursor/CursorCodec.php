@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Cursor;
 
+use Ogmdev\InfiniteListingBundle\Exception\InvalidCursorException;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 
+/**
+ * @internal
+ */
 final readonly class CursorCodec
 {
     private const int SIGNATURE_BYTES = 16;
@@ -40,19 +44,19 @@ final readonly class CursorCodec
     {
         $parts = explode('.', $cursor);
         if (2 !== \count($parts)) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
 
         $json = $this->base64UrlDecode($parts[0]);
         $signature = $this->base64UrlDecode($parts[1]);
         if (!hash_equals($this->sign($json), $signature)) {
-            throw InvalidCursor::forged();
+            throw InvalidCursorException::forged();
         }
 
         try {
             $data = json_decode($json, true, 8, \JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
 
         if (!\is_array($data)
@@ -64,16 +68,16 @@ final readonly class CursorCodec
             || !\array_key_exists('i', $data)
             || !\is_int($data['p'] ?? null)
         ) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
 
         if ($data['l'] !== $listing || $data['s'] !== $sort || $data['d'] !== $direction->value) {
-            throw InvalidCursor::boundToAnotherSort($listing, $sort, $direction->value);
+            throw InvalidCursorException::boundToAnotherSort($listing, $sort, $direction->value);
         }
 
         $id = $this->decodeValue($data['i']);
         if (!\is_int($id) && !\is_string($id)) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
 
         return new CursorPayload($listing, $sort, $direction, array_map($this->decodeValue(...), $data['v']), $id, $data['p']);
@@ -101,14 +105,14 @@ final readonly class CursorCodec
         if (\is_array($value)) {
             $binary = \is_string($value[self::BINARY_KEY] ?? null) ? base64_decode($value[self::BINARY_KEY], true) : false;
             if (false === $binary || 1 !== \count($value)) {
-                throw InvalidCursor::malformed();
+                throw InvalidCursorException::malformed();
             }
 
             return $binary;
         }
 
         if (null !== $value && !\is_scalar($value)) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
 
         return $value;
@@ -122,12 +126,12 @@ final readonly class CursorCodec
     private function base64UrlDecode(string $encoded): string
     {
         if (1 !== preg_match('/^[A-Za-z0-9_-]*$/', $encoded)) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
 
         $decoded = base64_decode(strtr($encoded, '-_', '+/'), true);
         if (false === $decoded) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
 
         return $decoded;

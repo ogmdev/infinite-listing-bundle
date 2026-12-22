@@ -1,10 +1,10 @@
-{% extends '@InfiniteListing/listing.html.twig' %}
+{% extends '@OgmdevInfiniteListing/listing.html.twig' %}
 
 {% block caption %}<caption>Livres du catalogue, virtualisés</caption>{% endblock %}
 
 {% block head -%}
-    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'title', label: 'Titre'}) }}
-    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'author', label: 'Auteur'}) }}
+    {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'title', label: 'Titre'}) }}
+    {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'author', label: 'Auteur'}) }}
     <th scope="col">Note</th>
 {%- endblock %}
 

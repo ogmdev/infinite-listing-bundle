@@ -17,6 +17,7 @@ use Ogmdev\InfiniteListingBundle\Tests\Application\Entity\Document;
 #[AsInfiniteListing('documents', defaultSort: 'date', defaultDirection: Direction::Desc, batchSize: 10)]
 #[SortKey('date', [new Column('COALESCE(d.documentDate, d.depositedAt)', nullable: false), 'd.depositedAt'])]
 #[SortKey('label', 'd.label')]
+#[SortKey('priority', 'd.priority')]
 final readonly class DocumentListing implements ListingSource, RowsDecorator
 {
     public function __construct(private EntityManagerInterface $entityManager)

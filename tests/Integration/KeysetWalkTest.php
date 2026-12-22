@@ -16,6 +16,7 @@ use Ogmdev\InfiniteListingBundle\Keyset\ResolvedColumn;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingRegistry;
 use Ogmdev\InfiniteListingBundle\Listing\Nulls;
+use Ogmdev\InfiniteListingBundle\Tests\Application\Doctrine\PriorityType;
 use Ogmdev\InfiniteListingBundle\Tests\Application\Entity\Book;
 use Ogmdev\InfiniteListingBundle\Tests\Application\Entity\Document;
 use Ogmdev\InfiniteListingBundle\Tests\Application\Fixtures\DemoFixtures;
@@ -46,7 +47,7 @@ final class KeysetWalkTest extends KernelTestCase
                 }
             }
         }
-        foreach (['date', 'label'] as $sort) {
+        foreach (['date', 'label', 'priority'] as $sort) {
             foreach (Direction::cases() as $direction) {
                 foreach ([1, 7] as $batchSize) {
                     yield \sprintf('documents by %s %s in batches of %d', $sort, $direction->value, $batchSize) => ['documents', $sort, $direction, $batchSize];
@@ -252,6 +253,7 @@ final class KeysetWalkTest extends KernelTestCase
                     ['value' => $date, 'nulls' => Nulls::Last],
                     ['value' => static fn (Document $document): \DateTimeImmutable => $document->depositedAt, 'nulls' => Nulls::Last],
                 ],
+                'priority' => [['value' => static fn (Document $document): int => PriorityType::RANKS[$document->priority], 'nulls' => Nulls::Last]],
                 default => [['value' => static fn (Document $document): string => $document->label, 'nulls' => Nulls::Last]],
             };
 
@@ -286,9 +288,9 @@ final class KeysetWalkTest extends KernelTestCase
     private function walker(): ListingWalker
     {
         $container = self::getContainer();
-        $listings = $container->get(ListingRegistry::class);
-        $paginator = $container->get(KeysetPaginator::class);
-        $cursors = $container->get(CursorCodec::class);
+        $listings = $container->get('ogmdev_infinite_listing.registry');
+        $paginator = $container->get('ogmdev_infinite_listing.paginator');
+        $cursors = $container->get('ogmdev_infinite_listing.cursor_codec');
         \assert($listings instanceof ListingRegistry && $paginator instanceof KeysetPaginator && $cursors instanceof CursorCodec);
 
         return new ListingWalker($listings, $paginator, $cursors);

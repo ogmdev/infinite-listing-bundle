@@ -6,22 +6,22 @@ namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
 use Ogmdev\InfiniteListingBundle\Bridge\SyliusGrid\GridListingResponder;
 use Ogmdev\InfiniteListingBundle\Bridge\SyliusGrid\KeysetDriver;
-use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
-use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
+use Ogmdev\InfiniteListingBundle\OgmdevInfiniteListingBundle;
 
 return static function (ContainerConfigurator $container): void {
     $services = $container->services();
 
-    $services->set(KeysetDriver::class)
+    $services->set('ogmdev_infinite_listing.sylius_grid.driver', KeysetDriver::class)
         ->args([
             service('sylius.grid_driver.doctrine.orm'),
-            service(KeysetPaginator::class),
-            service(CursorCodec::class),
+            service('ogmdev_infinite_listing.paginator'),
+            service('ogmdev_infinite_listing.cursor_codec'),
             service('request_stack'),
-            param('infinite_listing.defaults'),
+            param(OgmdevInfiniteListingBundle::DEFAULTS_PARAMETER),
         ])
         ->tag('sylius.grid_driver', ['alias' => KeysetDriver::NAME]);
 
-    $services->set(GridListingResponder::class)
-        ->args([service('sylius.grid.provider'), service('sylius.grid.view_factory'), service('twig')]);
+    $services->set('ogmdev_infinite_listing.sylius_grid.responder', GridListingResponder::class)
+        ->args([service('sylius.grid.provider'), service('sylius.grid.view_factory'), service('ogmdev_infinite_listing.responder')]);
+    $services->alias(GridListingResponder::class, 'ogmdev_infinite_listing.sylius_grid.responder');
 };

@@ -7,35 +7,25 @@ namespace Ogmdev\InfiniteListingBundle\Listing;
 use Psr\Container\ContainerInterface;
 
 /**
- * @phpstan-import-type DefinitionShape from ListingDefinition
+ * @internal
  */
-final class ListingRegistry
+final readonly class ListingRegistry
 {
-    /** @var array<string, ListingDefinition> */
-    private array $built = [];
-
     /**
-     * @param array<string, DefinitionShape> $definitions
-     * @param array<string, string>          $namesByClass
+     * @param array<string, ListingDefinition> $definitions
+     * @param array<string, string>            $namesByClass
      */
     public function __construct(
-        private readonly array $definitions,
-        private readonly array $namesByClass,
-        private readonly ContainerInterface $sources,
+        private array $definitions,
+        private array $namesByClass,
+        private ContainerInterface $sources,
     ) {
-    }
-
-    public function has(string $nameOrClass): bool
-    {
-        return isset($this->definitions[$this->nameOf($nameOrClass)]);
     }
 
     public function definition(string $nameOrClass): ListingDefinition
     {
-        $name = $this->nameOf($nameOrClass);
-        $definition = $this->definitions[$name] ?? throw new \InvalidArgumentException(\sprintf('No infinite listing is named or implemented by "%s". Known listings: %s.', $nameOrClass, [] === $this->definitions ? 'none' : implode(', ', array_keys($this->definitions))));
-
-        return $this->built[$name] ??= ListingDefinition::fromArray($definition);
+        return $this->definitions[$this->namesByClass[$nameOrClass] ?? $nameOrClass]
+            ?? throw new \InvalidArgumentException(\sprintf('No infinite listing is named or implemented by "%s". Known listings: %s.', $nameOrClass, [] === $this->definitions ? 'none' : implode(', ', array_keys($this->definitions))));
     }
 
     public function source(string $nameOrClass): ListingSource
@@ -46,18 +36,5 @@ final class ListingRegistry
         }
 
         return $source;
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function names(): array
-    {
-        return array_keys($this->definitions);
-    }
-
-    private function nameOf(string $nameOrClass): string
-    {
-        return $this->namesByClass[$nameOrClass] ?? $nameOrClass;
     }
 }

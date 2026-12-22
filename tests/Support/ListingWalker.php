@@ -45,6 +45,9 @@ final readonly class ListingWalker
         );
     }
 
+    /**
+     * @return Batch<object>
+     */
     public function batch(ListingDefinition $definition, string $sort, Direction $direction, ?string $after = null, ?string $until = null, bool $withTotal = false, ?object $criteria = null): Batch
     {
         return $this->paginator->fetch(

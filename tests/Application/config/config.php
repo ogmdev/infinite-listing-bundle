@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
 use Ogmdev\InfiniteListingBundle\Security\FragmentUnauthorizedEntryPoint;
+use Ogmdev\InfiniteListingBundle\Tests\Application\Doctrine\PriorityType;
 use Ogmdev\InfiniteListingBundle\Tests\Application\Entity\Book;
 use Ogmdev\InfiniteListingBundle\Tests\Application\Kernel;
 use Psr\Log\NullLogger;
@@ -23,7 +24,7 @@ return static function (ContainerConfigurator $container): void {
         'php_errors' => ['log' => true],
         'session' => ['storage_factory_id' => 'test' === $container->env() ? 'session.storage.factory.mock_file' : 'session.storage.factory.native'],
         'router' => ['resource' => '%kernel.project_dir%/config/routes.php', 'type' => 'php', 'utf8' => true],
-        'default_locale' => 'fr',
+        'default_locale' => 'fr_FR',
         'translator' => ['default_path' => '%kernel.project_dir%/translations', 'fallbacks' => ['en']],
         'asset_mapper' => ['paths' => ['assets/']],
         'csrf_protection' => false,
@@ -33,7 +34,7 @@ return static function (ContainerConfigurator $container): void {
     ]);
 
     $container->extension('doctrine', [
-        'dbal' => ['url' => '%env(resolve:DATABASE_URL)%'],
+        'dbal' => ['url' => '%env(resolve:DATABASE_URL)%', 'types' => [PriorityType::NAME => PriorityType::class]],
         'orm' => [
             'enable_native_lazy_objects' => true,
             'mappings' => [
@@ -70,7 +71,7 @@ return static function (ContainerConfigurator $container): void {
         $container->extension('sylius_grid', [
             'grids' => [
                 'demo_books' => [
-                    'driver' => ['name' => 'infinite_listing/doctrine_orm', 'options' => ['class' => Book::class, 'listing' => 'grid-books']],
+                    'driver' => ['name' => 'ogmdev_infinite_listing/doctrine_orm', 'options' => ['class' => Book::class, 'listing' => 'grid-books']],
                     'sorting' => ['title' => 'asc'],
                     'fields' => [
                         'title' => ['type' => 'string', 'label' => 'Titre', 'sortable' => null],
@@ -84,7 +85,7 @@ return static function (ContainerConfigurator $container): void {
         ]);
     }
 
-    $container->extension('infinite_listing', ['batch_size' => 25]);
+    $container->extension('ogmdev_infinite_listing', ['batch_size' => 25]);
 
     $services = $container->services()->defaults()->autowire()->autoconfigure();
     $services->load('Ogmdev\InfiniteListingBundle\Tests\Application\\', __DIR__.'/../{Controller,EventListener,Fixtures,Listing,Twig}/');

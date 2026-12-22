@@ -47,6 +47,7 @@ final readonly class DemoFixtures
                 \sprintf('Document %03d', $index),
                 $deposited,
                 0 === $index % 3 ? null : $epoch->modify(\sprintf('+%d days', $index % 7))->setTime(0, 0),
+                ['high', 'low', 'mid'][$index % 3],
             ));
         }
 

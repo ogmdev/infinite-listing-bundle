@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { scrollToBottom, waitForController, watchSecurityViolations } from './support.js';
+import { leaveAndComeBack, requestsOfPage, scrollToBottom, scrollToOffset, waitForController, watchSecurityViolations } from './support.js';
 
 test('loads the next batches at the bottom and announces them', async ({ page }) => {
     const violations = watchSecurityViolations(page);
@@ -62,12 +62,13 @@ test('a failed batch offers a retry that resumes the list', async ({ page }) => 
 
     const retry = page.getByRole('button', { name: 'Réessayer' });
     await expect(retry).toBeVisible();
-    await expect(page.getByText('Le chargement des lignes suivantes a échoué.')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText('Le chargement des lignes suivantes a échoué.');
     await expect(page.locator('[data-infinite-listing="books"]')).toHaveAttribute('aria-busy', 'false');
 
     await page.unroute(/cursor=/);
     await retry.click();
 
+    await expect(page.locator('#books-more')).toBeFocused();
     await expect(page.locator('#books-rows > tr')).toHaveCount(50);
     await expect(retry).toBeHidden();
 });
@@ -95,29 +96,49 @@ test('a 401 on a batch reloads the page', async ({ page }) => {
     await expect(page).toHaveURL(/\/books$/);
 });
 
-test('coming back through the history forgets the total learnt at the end', async ({ page }) => {
-    await readEveryDocument(page);
-    await expect(page.locator('[role="table"]')).toHaveAttribute('aria-rowcount', '121');
-
-    await page.getByRole('link', { name: 'Livres', exact: true }).click();
-    await expect(page).toHaveURL(/\/books$/);
-    await page.goBack();
-
-    await expect(page.locator('#documents-rows > [role="row"]')).toHaveCount(10);
-    await expect(page.locator('[role="table"]')).toHaveAttribute('aria-rowcount', '-1');
-});
-
-test('coming back through the history restores a working first batch', async ({ page }) => {
+test('coming back through the history gives the rows and the position back', async ({ page }) => {
     await page.goto('/books');
     await waitForController(page, 'books');
+    const rows = page.locator('#books-rows > tr');
     await scrollToBottom(page);
-    await expect(page.locator('#books-rows > tr')).toHaveCount(50);
+    await expect(rows).toHaveCount(50);
+    await scrollToOffset(page, 900);
+    const pageRequests = requestsOfPage(page, '/books');
 
-    await page.getByRole('link', { name: 'Documents' }).click();
-    await expect(page).toHaveURL(/\/documents$/);
-    await page.goBack();
+    await leaveAndComeBack(page, 'books', 'Documents', 'documents');
 
-    await expect(page.locator('#books-rows > tr')).toHaveCount(25);
+    await expect(rows).toHaveCount(50);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(900);
+    expect(pageRequests).toEqual([]);
+    await scrollToBottom(page);
+    await expect(rows).toHaveCount(75);
+    await expect(page.locator('[data-infinite-listing="books"] [role="status"]')).toHaveText('75 lignes chargées sur 600');
+});
+
+test('coming back through the history keeps a list read to its end', async ({ page }) => {
+    const rows = await readEveryDocument(page);
+    const table = page.locator('[data-infinite-listing="documents"] [role="table"]');
+    await expect(table).toHaveAttribute('aria-rowcount', '121');
+
+    await leaveAndComeBack(page, 'documents', 'Livres', 'books');
+
+    await expect(rows).toHaveCount(120);
+    await expect(page.locator('turbo-frame#documents-next')).toHaveCount(0);
+    await expect(table).toHaveAttribute('aria-rowcount', '121');
+});
+
+test('a list left on a failed batch loads again when coming back', async ({ page }) => {
+    await page.goto('/books');
+    await waitForController(page, 'books');
+    await page.route(/cursor=/, (route) => route.abort('connectionfailed'));
+    await scrollToBottom(page);
+    const retry = page.getByRole('button', { name: 'Réessayer' });
+    await expect(retry).toBeVisible();
+    await page.unroute(/cursor=/);
+
+    await leaveAndComeBack(page, 'books', 'Documents', 'documents');
+
+    await expect(retry).toBeHidden();
     await scrollToBottom(page);
     await expect(page.locator('#books-rows > tr')).toHaveCount(50);
 });

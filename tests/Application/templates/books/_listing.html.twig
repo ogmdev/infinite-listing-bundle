@@ -1,12 +1,12 @@
-{% extends '@InfiniteListing/listing.html.twig' %}
+{% extends '@OgmdevInfiniteListing/listing.html.twig' %}
 
 {% block caption %}<caption>Livres du catalogue</caption>{% endblock %}
 
 {% block head -%}
-    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'title', label: 'Titre'}) }}
-    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'author', label: 'Auteur'}) }}
-    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'published', label: 'Parution'}) }}
-    {{ include('@InfiniteListing/_sort_header.html.twig', {key: 'rating', label: 'Note'}) }}
+    {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'title', label: 'Titre'}) }}
+    {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'author', label: 'Auteur'}) }}
+    {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'published', label: 'Parution'}) }}
+    {{ include('@OgmdevInfiniteListing/_sort_header.html.twig', {key: 'rating', label: 'Note'}) }}
 {%- endblock %}
 
 {% block row -%}

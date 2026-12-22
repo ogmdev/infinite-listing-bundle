@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Keyset;
 
-use Doctrine\DBAL\ParameterType;
-use Ogmdev\InfiniteListingBundle\Cursor\InvalidCursor;
+use Ogmdev\InfiniteListingBundle\Exception\InvalidCursorException;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\Nulls;
 
@@ -15,7 +14,7 @@ use Ogmdev\InfiniteListingBundle\Listing\Nulls;
 final readonly class SeekCondition
 {
     /**
-     * @param array<string, array{value: int|float|string|bool, type: ParameterType}> $parameters
+     * @param array<string, array{value: int|float|string|bool, type: ?string}> $parameters
      */
     private function __construct(
         public string $dql,
@@ -48,7 +47,7 @@ final readonly class SeekCondition
     private static function build(array $columns, ResolvedColumn $identifier, Direction $direction, array $values, int|string $id, string $parameterPrefix, bool $after, bool $asRow): self
     {
         if (\count($values) !== \count($columns)) {
-            throw InvalidCursor::shapeMismatch();
+            throw InvalidCursorException::shapeMismatch();
         }
 
         $operator = $after === (Direction::Asc === $direction) ? '>' : '<';
@@ -58,7 +57,7 @@ final readonly class SeekCondition
 
         $parameters = [];
         $idParameter = $parameterPrefix.'id';
-        $parameters[$idParameter] = ['value' => $id, 'type' => $identifier->bindingType ?? self::parameterType($id)];
+        $parameters[$idParameter] = ['value' => $id, 'type' => $identifier->hydrationType()];
         $condition = \sprintf('%s %s%s :%s', $identifier->expression, $operator, $after ? '' : '=', $idParameter);
 
         for ($index = \count($columns) - 1; $index >= 0; --$index) {
@@ -69,7 +68,7 @@ final readonly class SeekCondition
 
             if (null === $value) {
                 if (!$column->nullable) {
-                    throw InvalidCursor::shapeMismatch();
+                    throw InvalidCursorException::shapeMismatch();
                 }
                 if ($column->nulls === ($after ? Nulls::First : Nulls::Last)) {
                     $strictly[] = \sprintf('%s IS NOT NULL', $expression);
@@ -77,7 +76,7 @@ final readonly class SeekCondition
                 $equal = \sprintf('%s IS NULL', $expression);
             } else {
                 $parameter = $parameterPrefix.$index;
-                $parameters[$parameter] = ['value' => $value, 'type' => $column->bindingType ?? self::parameterType($value)];
+                $parameters[$parameter] = ['value' => $value, 'type' => $column->hydrationType()];
                 $strictly[] = \sprintf('%s %s :%s', $expression, $operator, $parameter);
                 if ($column->nullable && $column->nulls === ($after ? Nulls::Last : Nulls::First)) {
                     $strictly[] = \sprintf('%s IS NULL', $expression);
@@ -121,7 +120,7 @@ final readonly class SeekCondition
         foreach ($columns as $index => $column) {
             $parameter = $parameterPrefix.$index;
             $placeholders[] = ':'.$parameter;
-            $parameters[$parameter] = ['value' => $values[$index], 'type' => $column->bindingType ?? self::parameterType($values[$index])];
+            $parameters[$parameter] = ['value' => $values[$index], 'type' => $column->hydrationType()];
         }
         $expressions = array_map(static fn (ResolvedColumn $column): string => $column->expression, $columns);
 
@@ -139,15 +138,5 @@ final readonly class SeekCondition
         return $column->nullable && $column->nulls === ($after ? Nulls::Last : Nulls::First)
             ? \sprintf('(%s OR %s IS NULL)', $bound, $column->expression)
             : $bound;
-    }
-
-    private static function parameterType(int|float|string|bool $value): ParameterType
-    {
-        return match (true) {
-            \is_int($value) => ParameterType::INTEGER,
-            \is_bool($value) => ParameterType::BOOLEAN,
-            \is_string($value) && !mb_check_encoding($value, 'UTF-8') => ParameterType::BINARY,
-            default => ParameterType::STRING,
-        };
     }
 }

@@ -4,16 +4,17 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Http;
 
-use Ogmdev\InfiniteListingBundle\Cursor\InvalidCursor;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
 use Ogmdev\InfiniteListingBundle\Listing\RowsDecorator;
 use Ogmdev\InfiniteListingBundle\Twig\ListingView;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Symfony\UX\Turbo\TurboStreamResponse;
 use Twig\Environment;
 
 final readonly class ListingResponder
 {
+    private const string NEGOTIATED_ON = 'Accept, Turbo-Frame';
+
     public function __construct(
         private KeysetPaginator $paginator,
         private Environment $twig,
@@ -23,11 +24,9 @@ final readonly class ListingResponder
     public function view(ListingRequest $listing, ?object $criteria = null, bool $filtered = false): ListingView
     {
         $source = $listing->source;
-
-        try {
-            $batch = $this->paginator->fetch($listing->definition, $source->queryBuilder($criteria), $listing->window(), $source instanceof RowsDecorator ? $source : null, $criteria);
-        } catch (InvalidCursor $invalid) {
-            throw new UnprocessableEntityHttpException($invalid->getMessage(), $invalid);
+        $batch = $this->paginator->fetch($listing->definition, $source->queryBuilder($criteria), $listing->window());
+        if ($source instanceof RowsDecorator) {
+            $batch = $batch->withRows($source->decorate($batch->rows, $criteria));
         }
 
         return new ListingView($listing, $batch, $filtered);
@@ -44,19 +43,23 @@ final readonly class ListingResponder
         array $context = [],
         bool $filtered = false,
     ): Response {
-        $view = $this->view($listing, $criteria, $filtered);
-        $context['listing'] = $view;
+        return $this->render($this->view($listing, $criteria, $filtered), $pageTemplate, $listingTemplate, $context);
+    }
 
-        if ($listing->fragment) {
-            return new Response($this->twig->render($listingTemplate, $context), Response::HTTP_OK, [
-                'Content-Type' => FragmentRequest::STREAM_MEDIA_TYPE.'; charset=utf-8',
+    /**
+     * @param array<string, mixed> $context
+     */
+    public function render(ListingView $listing, string $pageTemplate, string $listingTemplate, array $context = []): Response
+    {
+        $context['listing'] = $listing;
+
+        if ($listing->fragment()) {
+            return new TurboStreamResponse($this->twig->render($listingTemplate, $context), headers: [
                 'Cache-Control' => 'private, no-store',
-                'Vary' => 'Accept, Turbo-Frame',
+                'Vary' => self::NEGOTIATED_ON,
             ]);
         }
 
-        return new Response($this->twig->render($pageTemplate, $context), Response::HTTP_OK, [
-            'Vary' => 'Accept, Turbo-Frame',
-        ]);
+        return new Response($this->twig->render($pageTemplate, $context), headers: ['Vary' => self::NEGOTIATED_ON]);
     }
 }

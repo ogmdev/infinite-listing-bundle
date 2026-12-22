@@ -2,9 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Ogmdev\InfiniteListingBundle\Cursor;
+namespace Ogmdev\InfiniteListingBundle\Exception;
 
-final class InvalidCursor extends \RuntimeException
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Attribute\WithHttpStatus;
+
+#[WithHttpStatus(Response::HTTP_UNPROCESSABLE_ENTITY)]
+final class InvalidCursorException extends \RuntimeException
 {
     public static function malformed(): self
     {

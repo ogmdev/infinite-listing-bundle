@@ -25,25 +25,25 @@ export default class extends Controller {
     };
 
     #virtual = null;
-    #initial = null;
+    #firstBatch = null;
     #failedReload = false;
     #onStreamRender = (event) => this.#interceptStream(event);
-    #onBeforeCache = () => this.#restoreInitialState();
+    #onBeforeCache = () => this.#settleForPageCache();
     #onReloadRequest = () => this.reload();
 
     connect() {
-        this.#initial = {
-            rows: this.hasRowsTarget ? this.rowsTarget.innerHTML : null,
-            more: this.hasMoreTarget ? this.moreTarget.innerHTML : null,
-            loaded: this.loadedValue,
-            total: this.totalValue,
-            lastCursor: this.lastCursorValue,
-        };
         document.addEventListener('turbo:before-stream-render', this.#onStreamRender);
         document.addEventListener('turbo:before-cache', this.#onBeforeCache);
         window.addEventListener(`${this.prefixValue}:reload`, this.#onReloadRequest);
 
         if (this.virtualizeValue && this.hasRowsTarget && this.hasSpacerTarget) {
+            this.#firstBatch = {
+                rows: this.rowsTarget.innerHTML,
+                more: this.hasMoreTarget ? this.moreTarget.innerHTML : null,
+                loaded: this.loadedValue,
+                total: this.totalValue,
+                lastCursor: this.lastCursorValue,
+            };
             this.#startVirtualization();
         }
     }
@@ -100,7 +100,11 @@ export default class extends Controller {
     }
 
     retry() {
+        const retryHadFocus = this.hasRetryTarget && this.retryTarget === document.activeElement;
         this.#hideFailure();
+        if (retryHadFocus) {
+            this.#focusPager();
+        }
         if (this.#failedReload) {
             this.#failedReload = false;
             this.reload();
@@ -275,23 +279,38 @@ export default class extends Controller {
         }
     }
 
-    #restoreInitialState() {
-        this.#virtual?.stop();
-        this.#virtual = null;
-        if (this.#initial === null) {
-            return;
+    #focusPager() {
+        const pager = this.hasMoreTarget ? this.moreTarget : this.element;
+        if (!pager.hasAttribute('tabindex')) {
+            pager.setAttribute('tabindex', '-1');
         }
-        if (this.hasRowsTarget && this.#initial.rows !== null) {
-            this.rowsTarget.innerHTML = this.#initial.rows;
-        }
-        if (this.hasMoreTarget && this.#initial.more !== null) {
-            this.moreTarget.innerHTML = this.#initial.more;
-        }
-        this.loadedValue = this.#initial.loaded;
-        this.#setTotal(this.#initial.total);
-        this.lastCursorValue = this.#initial.lastCursor;
+        pager.focus({ preventScroll: true });
+    }
+
+    #settleForPageCache() {
         this.element.setAttribute('aria-busy', 'false');
         this.#hideFailure();
+        if (this.#firstBatch === null) {
+            const frame = this.#pagerFrame();
+            if (frame) {
+                frame.hidden = false;
+            }
+
+            return;
+        }
+        this.#restoreFirstBatch(this.#firstBatch);
+    }
+
+    #restoreFirstBatch(firstBatch) {
+        this.#virtual?.stop();
+        this.#virtual = null;
+        this.rowsTarget.innerHTML = firstBatch.rows;
+        if (this.hasMoreTarget && firstBatch.more !== null) {
+            this.moreTarget.innerHTML = firstBatch.more;
+        }
+        this.loadedValue = firstBatch.loaded;
+        this.#setTotal(firstBatch.total);
+        this.lastCursorValue = firstBatch.lastCursor;
         if (this.hasStatusTarget) {
             this.statusTarget.textContent = '';
         }

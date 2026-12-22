@@ -6,6 +6,7 @@ namespace Ogmdev\InfiniteListingBundle\Tests\Application\Entity;
 
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Ogmdev\InfiniteListingBundle\Tests\Application\Doctrine\PriorityType;
 use Symfony\Component\Uid\Uuid;
 
 #[ORM\Entity]
@@ -22,6 +23,8 @@ final class Document
         public \DateTimeImmutable $depositedAt,
         #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
         public ?\DateTimeImmutable $documentDate = null,
+        #[ORM\Column(type: PriorityType::NAME)]
+        public string $priority = 'low',
     ) {
     }
 }

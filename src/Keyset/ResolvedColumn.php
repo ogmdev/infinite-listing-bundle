@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Keyset;
 
-use Doctrine\DBAL\ParameterType;
 use Ogmdev\InfiniteListingBundle\Listing\Nulls;
 
 /**
@@ -17,18 +16,18 @@ final readonly class ResolvedColumn
         public ?string $type,
         public Nulls $nulls,
         public bool $nullable,
-        public ?ParameterType $bindingType = null,
         public bool $inListedTable = false,
+        public bool $mappedField = false,
     ) {
     }
 
-    public function withBindingType(?ParameterType $bindingType): self
+    public function hydrationType(): ?string
     {
-        return new self($this->expression, $this->type, $this->nulls, $this->nullable, $bindingType, $this->inListedTable);
+        return $this->mappedField ? $this->type : null;
     }
 
     public function asNotNullable(): self
     {
-        return new self($this->expression, $this->type, $this->nulls, false, $this->bindingType, $this->inListedTable);
+        return new self($this->expression, $this->type, $this->nulls, false, $this->inListedTable, $this->mappedField);
     }
 }

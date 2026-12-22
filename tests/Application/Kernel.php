@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Ogmdev\InfiniteListingBundle\Tests\Application;
 
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
-use Ogmdev\InfiniteListingBundle\InfiniteListingBundle;
+use Ogmdev\InfiniteListingBundle\OgmdevInfiniteListingBundle;
 use Sylius\Bundle\GridBundle\SyliusGridBundle;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
 use Symfony\Bundle\SecurityBundle\SecurityBundle;
@@ -28,7 +28,7 @@ final class Kernel extends BaseKernel
         if (self::withSyliusGrid()) {
             yield new SyliusGridBundle();
         }
-        yield new InfiniteListingBundle();
+        yield new OgmdevInfiniteListingBundle();
     }
 
     public function registerContainerConfiguration(LoaderInterface $loader): void

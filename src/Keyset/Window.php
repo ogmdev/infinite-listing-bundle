@@ -7,6 +7,9 @@ namespace Ogmdev\InfiniteListingBundle\Keyset;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 
+/**
+ * @internal
+ */
 final readonly class Window
 {
     public function __construct(

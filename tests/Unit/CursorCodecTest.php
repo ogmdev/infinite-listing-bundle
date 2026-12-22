@@ -6,7 +6,7 @@ namespace Ogmdev\InfiniteListingBundle\Tests\Unit;
 
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
-use Ogmdev\InfiniteListingBundle\Cursor\InvalidCursor;
+use Ogmdev\InfiniteListingBundle\Exception\InvalidCursorException;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -46,7 +46,7 @@ final class CursorCodecTest extends TestCase
         $codec = new CursorCodec('secret');
         $cursor = $codec->encode(new CursorPayload('books', 'title', Direction::Asc, ['Title 01'], 12, 25));
 
-        $this->expectException(InvalidCursor::class);
+        $this->expectException(InvalidCursorException::class);
         $codec->decode($cursor, $listing, $sort, $direction);
     }
 
@@ -54,7 +54,7 @@ final class CursorCodecTest extends TestCase
     {
         $cursor = new CursorCodec('secret')->encode(new CursorPayload('books', 'title', Direction::Asc, ['Title 01'], 12, 25));
 
-        $this->expectException(InvalidCursor::class);
+        $this->expectException(InvalidCursorException::class);
         new CursorCodec('another secret')->decode($cursor, 'books', 'title', Direction::Asc);
     }
 
@@ -64,7 +64,7 @@ final class CursorCodecTest extends TestCase
         [, $signature] = explode('.', $codec->encode(new CursorPayload('books', 'title', Direction::Asc, ['Title 01'], 12, 25)));
         $forged = rtrim(strtr(base64_encode('{"l":"books","s":"title","d":"asc","v":["Title 99"],"i":12,"p":25}'), '+/', '-_'), '=');
 
-        $this->expectException(InvalidCursor::class);
+        $this->expectException(InvalidCursorException::class);
         $codec->decode($forged.'.'.$signature, 'books', 'title', Direction::Asc);
     }
 
@@ -82,7 +82,7 @@ final class CursorCodecTest extends TestCase
     #[DataProvider('malformedCursors')]
     public function testAMalformedCursorIsRefused(string $cursor): void
     {
-        $this->expectException(InvalidCursor::class);
+        $this->expectException(InvalidCursorException::class);
         new CursorCodec('secret')->decode($cursor, 'books', 'title', Direction::Asc);
     }
 }

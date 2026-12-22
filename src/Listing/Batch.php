@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Listing;
 
+/**
+ * @internal
+ *
+ * @template-covariant TRow
+ */
 final readonly class Batch
 {
     /**
-     * @param list<mixed>  $rows
+     * @param list<TRow>   $rows
      * @param list<string> $rowIds
      */
     public function __construct(
@@ -21,6 +26,18 @@ final readonly class Batch
         if (\count($rows) !== \count($rowIds)) {
             throw new \LogicException('A batch carries one id per row.');
         }
+    }
+
+    /**
+     * @template TDecorated
+     *
+     * @param list<TDecorated> $rows
+     *
+     * @return self<TDecorated>
+     */
+    public function withRows(array $rows): self
+    {
+        return new self($rows, $this->rowIds, $this->offset, $this->nextCursor, $this->lastCursor, $this->total);
     }
 
     public function isEmpty(): bool

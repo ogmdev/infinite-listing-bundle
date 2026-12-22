@@ -13,8 +13,8 @@ final class TranslationsTest extends TestCase
     {
         $loader = new XliffFileLoader();
         $directory = \dirname(__DIR__, 2).'/translations';
-        $french = $loader->load($directory.'/infinite_listing.fr.xlf', 'fr', 'infinite_listing')->all('infinite_listing');
-        $english = $loader->load($directory.'/infinite_listing.en.xlf', 'en', 'infinite_listing')->all('infinite_listing');
+        $french = $loader->load($directory.'/ogmdev_infinite_listing.fr.xlf', 'fr', 'ogmdev_infinite_listing')->all('ogmdev_infinite_listing');
+        $english = $loader->load($directory.'/ogmdev_infinite_listing.en.xlf', 'en', 'ogmdev_infinite_listing')->all('ogmdev_infinite_listing');
 
         self::assertSame(array_keys($french), array_keys($english));
         foreach ($french as $key => $message) {

@@ -12,9 +12,12 @@ use Sylius\Component\Grid\Data\DriverInterface;
 use Sylius\Component\Grid\Parameters;
 use Symfony\Component\HttpFoundation\RequestStack;
 
+/**
+ * @internal
+ */
 final readonly class KeysetDriver implements DriverInterface
 {
-    public const string NAME = 'infinite_listing/doctrine_orm';
+    public const string NAME = 'ogmdev_infinite_listing/doctrine_orm';
 
     /**
      * @param array{batchSize: int, untilMaxRows: int, countTotal: bool, virtualize: bool, overscan: int, estimatedRowHeight: int} $defaults

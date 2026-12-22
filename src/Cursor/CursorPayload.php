@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Cursor;
 
+use Ogmdev\InfiniteListingBundle\Exception\InvalidCursorException;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 
+/**
+ * @internal
+ */
 final readonly class CursorPayload
 {
     /**
@@ -20,7 +24,7 @@ final readonly class CursorPayload
         public int $position,
     ) {
         if ($position < 0) {
-            throw InvalidCursor::malformed();
+            throw InvalidCursorException::malformed();
         }
     }
 

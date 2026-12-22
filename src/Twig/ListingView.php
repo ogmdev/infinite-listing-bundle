@@ -12,6 +12,9 @@ final readonly class ListingView
 {
     private const int HEADER_ROWS = 1;
 
+    /**
+     * @param Batch<mixed> $batch
+     */
     public function __construct(
         private ListingRequest $request,
         private Batch $batch,

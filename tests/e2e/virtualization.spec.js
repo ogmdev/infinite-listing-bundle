@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { waitForController, watchSecurityViolations } from './support.js';
+import { leaveAndComeBack, waitForController, watchSecurityViolations } from './support.js';
 
 test('keeps the DOM bounded while scrolling through every row', async ({ page }) => {
     const violations = watchSecurityViolations(page);
@@ -40,4 +40,20 @@ test('mounted rows stay in order with their row index', async ({ page }) => {
             expect(index).toBe(indexes[position - 1] + 1);
         }
     });
+});
+
+test('coming back through the history restarts a virtualized list from its first batch', async ({ page }) => {
+    await page.goto('/virtual-books');
+    await waitForController(page, 'virtual-books');
+    const status = page.locator('[data-infinite-listing="virtual-books"] [role="status"]');
+    const mounted = page.locator('#virtual-books-rows > tr');
+    await page.mouse.wheel(0, 3000);
+    await expect(status).toHaveText(/^\d+ lignes chargées$/);
+
+    await leaveAndComeBack(page, 'virtual-books', 'Documents', 'documents');
+
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(mounted.first()).toHaveAttribute('aria-rowindex', '2');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(async () => Number(await mounted.last().getAttribute('aria-rowindex'))).toBeGreaterThan(26);
 });

@@ -4,19 +4,22 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Keyset;
 
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
-use Doctrine\DBAL\Types\Type;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
-use Ogmdev\InfiniteListingBundle\Cursor\InvalidCursor;
+use Ogmdev\InfiniteListingBundle\Exception\InvalidCursorException;
 use Ogmdev\InfiniteListingBundle\Listing\Batch;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingDefinition;
 use Ogmdev\InfiniteListingBundle\Listing\Nulls;
-use Ogmdev\InfiniteListingBundle\Listing\RowsDecorator;
 
+/**
+ * @internal
+ */
 final readonly class KeysetPaginator
 {
     private const string VALUE_ALIAS = 'il_k';
@@ -29,18 +32,16 @@ final readonly class KeysetPaginator
     ) {
     }
 
-    public function fetch(ListingDefinition $definition, QueryBuilder $queryBuilder, Window $window, ?RowsDecorator $decorator = null, ?object $criteria = null): Batch
+    /**
+     * @return Batch<object>
+     */
+    public function fetch(ListingDefinition $definition, QueryBuilder $queryBuilder, Window $window): Batch
     {
         $sortKey = $definition->sortKeys[$window->sort] ?? throw new \InvalidArgumentException(\sprintf('The listing "%s" has no sort key "%s".', $definition->name, $window->sort));
         $connection = $queryBuilder->getEntityManager()->getConnection();
         $platform = $connection->getDatabasePlatform();
-        $types = new DoctrineTypes($connection);
-        $columns = array_map(
-            static fn (ResolvedColumn $column): ResolvedColumn => $column->withBindingType($types->bindingType($column->type)),
-            $this->columns->resolve($queryBuilder, $sortKey->columns),
-        );
+        $columns = $this->columns->resolve($queryBuilder, $sortKey->columns);
         $identifier = $this->columns->identifier($queryBuilder);
-        $identifier = $identifier->withBindingType($types->bindingType($identifier->type));
 
         $limit = $window->until instanceof CursorPayload ? $definition->untilMaxRows : $definition->batchSize;
         $results = $this->read($queryBuilder, $columns, $identifier, $window, $limit, $platform);
@@ -68,10 +69,10 @@ final readonly class KeysetPaginator
                 $window->sort,
                 $window->direction,
                 array_map(
-                    static fn (int $index): int|float|string|bool|null => self::databaseValue($last[self::VALUE_ALIAS.$index] ?? null, $types->get($columns[$index]->type), $platform),
+                    static fn (int $index): int|float|string|bool|null => self::databaseValue($connection, $last[self::VALUE_ALIAS.$index] ?? null, $columns[$index]),
                     array_keys($columns),
                 ),
-                $this->identifierValue($last[self::ID_ALIAS] ?? null, $types->get($identifier->type), $platform),
+                $this->identifierValue($connection, $last[self::ID_ALIAS] ?? null, $identifier),
                 $offset + \count($entities),
             ));
         }
@@ -87,9 +88,8 @@ final readonly class KeysetPaginator
             $window->withTotal => $this->count(clone $queryBuilder),
             default => null,
         };
-        $rows = $decorator?->decorate($entities, $criteria) ?? $entities;
 
-        return new Batch($rows, $rowIds, $offset, $nextCursor, $lastCursor, $total);
+        return new Batch($entities, $rowIds, $offset, $nextCursor, $lastCursor, $total);
     }
 
     /**
@@ -101,7 +101,7 @@ final readonly class KeysetPaginator
     {
         foreach ([$window->after, $window->until] as $cursor) {
             if ($cursor instanceof CursorPayload && \count($cursor->values) !== \count($columns)) {
-                throw InvalidCursor::shapeMismatch();
+                throw InvalidCursorException::shapeMismatch();
             }
         }
 
@@ -148,7 +148,7 @@ final readonly class KeysetPaginator
             }
         }
 
-        throw InvalidCursor::shapeMismatch();
+        throw InvalidCursorException::shapeMismatch();
     }
 
     /**
@@ -178,9 +178,15 @@ final readonly class KeysetPaginator
 
     private function restrict(QueryBuilder $query, SeekCondition $condition): void
     {
+        $connection = $query->getEntityManager()->getConnection();
         $query->andWhere($condition->dql);
         foreach ($condition->parameters as $name => $parameter) {
-            $query->setParameter($name, $parameter['value'], $parameter['type']);
+            if (null === $parameter['type']) {
+                $query->setParameter($name, $parameter['value'], $this->bindingOfUntypedValue($parameter['value']));
+
+                continue;
+            }
+            $query->setParameter($name, $connection->convertToPHPValue($parameter['value'], $parameter['type']), $parameter['type']);
         }
     }
 
@@ -191,21 +197,18 @@ final readonly class KeysetPaginator
         return \count(new Paginator($query->getQuery(), false));
     }
 
-    private static function databaseValue(mixed $value, ?Type $type, AbstractPlatform $platform): int|float|string|bool|null
+    private static function databaseValue(Connection $connection, mixed $value, ResolvedColumn $column): int|float|string|bool|null
     {
+        if ($value instanceof \BackedEnum) {
+            $value = $value->value;
+        }
+
+        if (null !== $column->type && ($column->mappedField || \is_object($value))) {
+            $value = $connection->convertToDatabaseValue($value, $column->type);
+        }
+
         if (null === $value || \is_scalar($value)) {
             return $value;
-        }
-
-        if ($value instanceof \BackedEnum) {
-            return $value->value;
-        }
-
-        if ($type instanceof Type) {
-            $converted = $type->convertToDatabaseValue($value, $platform);
-            if (null === $converted || \is_scalar($converted)) {
-                return $converted;
-            }
         }
 
         if ($value instanceof \Stringable) {
@@ -215,14 +218,24 @@ final readonly class KeysetPaginator
         throw new \LogicException(\sprintf('A sort value of type "%s" needs the Doctrine type of its column: declare it with new Column(type: ...).', get_debug_type($value)));
     }
 
-    private function identifierValue(mixed $value, ?Type $type, AbstractPlatform $platform): int|string
+    private function identifierValue(Connection $connection, mixed $value, ResolvedColumn $identifier): int|string
     {
-        $converted = self::databaseValue($value, $type, $platform);
+        $converted = self::databaseValue($connection, $value, $identifier);
         if (\is_int($converted) || \is_string($converted)) {
             return $converted;
         }
 
         throw new \LogicException(\sprintf('The identifier of a listing row must convert to an integer or a string, got "%s".', get_debug_type($converted)));
+    }
+
+    private function bindingOfUntypedValue(int|float|string|bool $value): ParameterType
+    {
+        return match (true) {
+            \is_int($value) => ParameterType::INTEGER,
+            \is_bool($value) => ParameterType::BOOLEAN,
+            \is_string($value) && !mb_check_encoding($value, 'UTF-8') => ParameterType::BINARY,
+            default => ParameterType::STRING,
+        };
     }
 
     private function displayId(mixed $value): string

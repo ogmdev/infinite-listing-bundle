@@ -6,6 +6,9 @@ namespace Ogmdev\InfiniteListingBundle\Twig;
 
 use Twig\Attribute\AsTwigFunction;
 
+/**
+ * @internal
+ */
 final readonly class ListingAttributes
 {
     #[AsTwigFunction('listing_row_attributes', isSafe: ['html'])]

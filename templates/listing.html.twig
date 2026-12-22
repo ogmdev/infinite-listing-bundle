@@ -1,3 +1,4 @@
+{%- use '@OgmdevInfiniteListing/_blocks.html.twig' -%}
 {%- set controller = '@ogmdev/infinite-listing-bundle/listing' -%}
 {%- if listing.fragment -%}
     {%- block stream -%}
@@ -16,7 +17,7 @@
             {%- block before_table %}{% endblock -%}
             {%- if listing.empty -%}
                 {%- block empty -%}
-                    <p data-infinite-listing-empty="{{ listing.filtered ? 'no-results' : 'no-data' }}">{{ (listing.filtered ? 'empty.no_results' : 'empty.no_data')|trans({}, 'infinite_listing') }}</p>
+                    <p data-infinite-listing-empty="{{ listing.filtered ? 'no-results' : 'no-data' }}">{{ (listing.filtered ? 'empty.no_results' : 'empty.no_data')|trans({}, 'ogmdev_infinite_listing') }}</p>
                 {%- endblock -%}
             {%- else -%}
                 {%- block table -%}
@@ -39,8 +40,8 @@
             {%- block pager -%}
                 <div data-infinite-listing-pager>
                     <div id="{{ listing.prefix }}-more" {{ stimulus_target(controller, 'more') }}>{% if listing.hasMore %}{{ block('next_frame') }}{% endif %}</div>
-                    <p hidden {{ stimulus_target(controller, 'error') }}>{{ 'pager.failed'|trans({}, 'infinite_listing') }}</p>
-                    <button type="button" hidden {{ stimulus_target(controller, 'retry') }} {{ stimulus_action(controller, 'retry') }}>{{ 'pager.retry'|trans({}, 'infinite_listing') }}</button>
+                    <p hidden role="alert" {{ stimulus_target(controller, 'error') }}>{{ 'pager.failed'|trans({}, 'ogmdev_infinite_listing') }}</p>
+                    <button type="button" hidden {{ stimulus_target(controller, 'retry') }} {{ stimulus_action(controller, 'retry') }}>{{ 'pager.retry'|trans({}, 'ogmdev_infinite_listing') }}</button>
                 </div>
             {%- endblock -%}
             {%- block status -%}
@@ -48,41 +49,5 @@
             {%- endblock -%}
             {%- block after_table %}{% endblock -%}
         </div>
-    {%- endblock -%}
-{%- endif -%}
-{%- if false -%}
-    {%- block listing_attributes -%}
-        data-infinite-listing="{{ listing.prefix }}" aria-busy="false"
-        {{ stimulus_controller(controller, {
-            prefix: listing.prefix,
-            total: listing.total ?? -1,
-            loaded: listing.loaded,
-            lastCursor: listing.lastCursor ?? '',
-            reloadUrl: listing.reloadUrl,
-            untilParameter: listing.untilParameter,
-            virtualize: listing.virtualize,
-            overscan: listing.overscan,
-            estimatedRowHeight: listing.estimatedRowHeight,
-            locale: app.request.locale|default('en'),
-            messages: {
-                loadedOne: 'status.loaded'|trans({'%count%': 1}, 'infinite_listing'),
-                loadedOther: 'status.loaded'|trans({'%count%': 2}, 'infinite_listing'),
-                loadedOfOne: 'status.loaded_of'|trans({'%count%': 1}, 'infinite_listing'),
-                loadedOfOther: 'status.loaded_of'|trans({'%count%': 2}, 'infinite_listing'),
-            },
-        })
-            |stimulus_action(controller, 'requestStarted', 'turbo:before-fetch-request')
-            |stimulus_action(controller, 'responseReceived', 'turbo:before-fetch-response')
-            |stimulus_action(controller, 'requestFailed', 'turbo:fetch-request-error')
-            |stimulus_action(controller, 'frameMissing', 'turbo:frame-missing') }}
-    {%- endblock -%}
-    {%- block row_list -%}
-        {%- for row in listing.rows -%}
-            {{ block('row') }}
-        {%- endfor -%}
-    {%- endblock -%}
-    {%- block row %}{% endblock -%}
-    {%- block next_frame -%}
-        <turbo-frame id="{{ listing.pagerId }}" loading="lazy" src="{{ listing.nextUrl }}">{{ 'pager.loading'|trans({}, 'infinite_listing') }}</turbo-frame>
     {%- endblock -%}
 {%- endif -%}

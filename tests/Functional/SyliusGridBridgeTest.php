@@ -63,7 +63,7 @@ final class SyliusGridBridgeTest extends WebTestCase
     {
         $client->request('GET', $url, server: ['HTTP_TURBO_FRAME' => 'grid-books-next']);
         self::assertResponseIsSuccessful();
-        self::assertSame('text/vnd.turbo-stream.html; charset=utf-8', $client->getResponse()->headers->get('Content-Type'));
+        self::assertSame('text/vnd.turbo-stream.html; charset=UTF-8', $client->getResponse()->headers->get('Content-Type'));
 
         return Html::parse((string) $client->getResponse()->getContent());
     }
