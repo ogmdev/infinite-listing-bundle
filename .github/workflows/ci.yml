@@ -128,3 +128,10 @@ jobs:
           path: |
             tests/e2e/test-results
             var-server.log
+
+  ci:
+    if: always()
+    needs: [quality, tests, e2e]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.quality.result }} ${{ needs.tests.result }} ${{ needs.e2e.result }}" = "success success success"
