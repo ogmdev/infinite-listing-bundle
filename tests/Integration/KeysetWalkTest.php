@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Tests\Integration;
 
+use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
+use Ogmdev\InfiniteListingBundle\Attribute\Column;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
+use Ogmdev\InfiniteListingBundle\Keyset\ColumnResolver;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
+use Ogmdev\InfiniteListingBundle\Keyset\ResolvedColumn;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingRegistry;
 use Ogmdev\InfiniteListingBundle\Listing\Nulls;
@@ -16,6 +22,7 @@ use Ogmdev\InfiniteListingBundle\Tests\Application\Fixtures\DemoFixtures;
 use Ogmdev\InfiniteListingBundle\Tests\Support\ListingWalker;
 use Ogmdev\InfiniteListingBundle\Tests\Support\ReferenceOrder;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class KeysetWalkTest extends KernelTestCase
@@ -126,6 +133,46 @@ final class KeysetWalkTest extends KernelTestCase
         self::assertSame(0, $reloaded->offset);
     }
 
+    public function testABatchSeeksWithinTheRowsSharingTheLeadingValue(): void
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        $queries = self::getContainer()->get('doctrine.debug_data_holder');
+        \assert($entityManager instanceof EntityManagerInterface && $queries instanceof DebugDataHolder);
+        $connection = $entityManager->getConnection();
+        [$explain, $seek] = match (true) {
+            $connection->getDatabasePlatform() instanceof PostgreSQLPlatform => ['EXPLAIN ', '/Index Cond: .*ROW\(.*author.*title.*id\) > ROW\(/'],
+            $connection->getDatabasePlatform() instanceof SQLitePlatform => ['EXPLAIN QUERY PLAN ', '/USING INDEX demo_book_author \(\(author,title\)>\(\?,\?\)\)/'],
+            default => self::markTestSkipped('MySQL and MariaDB seek with the boolean condition.'),
+        };
+        if ($connection->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            $connection->executeStatement('SET enable_seqscan = off');
+            $connection->executeStatement('SET enable_bitmapscan = off');
+        }
+
+        $walker = $this->walker();
+        $definition = $walker->definition('books', 7);
+        $first = $walker->batch($definition, 'author', Direction::Asc);
+        $queries->reset();
+        $walker->batch($definition, 'author', Direction::Asc, $first->nextCursor);
+        /** @var list<array{sql: string, params: list<mixed>, types: list<ParameterType>}> $recorded */
+        $recorded = $queries->getData()['default'] ?? [];
+
+        self::assertCount(1, $recorded);
+        $plan = $connection->executeQuery($explain.$recorded[0]['sql'], $recorded[0]['params'], $recorded[0]['types'])->fetchAllNumeric();
+        self::assertMatchesRegularExpression($seek, var_export($plan, true));
+    }
+
+    public function testOnlyTheFieldsOfTheListedEntityBelongToItsTable(): void
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        \assert($entityManager instanceof EntityManagerInterface);
+        $query = $entityManager->createQueryBuilder()->select('b')->from(Book::class, 'b')->innerJoin(Document::class, 'd', 'WITH', 'd.label = b.title');
+
+        $columns = new ColumnResolver()->resolve($query, [new Column('b.title'), new Column('d.label'), new Column('COALESCE(b.author, d.label)')]);
+
+        self::assertSame([true, false, false], array_map(static fn (ResolvedColumn $column): bool => $column->inListedTable, $columns));
+    }
+
     public function testTheTotalIsCountedOnlyWhenAsked(): void
     {
         $walker = $this->walker();
@@ -133,6 +180,48 @@ final class KeysetWalkTest extends KernelTestCase
 
         self::assertSame(DemoFixtures::BOOKS, $walker->batch($definition, 'title', Direction::Asc, withTotal: true)->total);
         self::assertNull($walker->batch($definition, 'title', Direction::Asc)->total);
+        self::assertSame(1, $this->executedCounts());
+    }
+
+    public function testAListReadToItsEndGivesItsTotalWithoutCounting(): void
+    {
+        $walker = $this->walker();
+        $whole = $walker->batch($walker->definition('books', DemoFixtures::BOOKS), 'title', Direction::Asc, withTotal: true);
+        $definition = $walker->definition('books', DemoFixtures::BOOKS - 1);
+        $first = $walker->batch($definition, 'title', Direction::Asc);
+        $last = $walker->batch($definition, 'title', Direction::Asc, $first->nextCursor);
+
+        self::assertSame(DemoFixtures::BOOKS, $whole->total);
+        self::assertNull($first->total);
+        self::assertSame(DemoFixtures::BOOKS, $last->total);
+        self::assertSame(0, $this->executedCounts());
+    }
+
+    public function testAReloadWhoseRowsAreAllGoneResumesAtTheRowsThatFollow(): void
+    {
+        $walker = $this->walker();
+        $definition = $walker->definition('books', 1);
+        $first = $walker->batch($definition, 'title', Direction::Asc);
+        $second = $walker->batch($definition, 'title', Direction::Asc, $first->nextCursor);
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        \assert($entityManager instanceof EntityManagerInterface);
+        $entityManager->createQuery(\sprintf('DELETE FROM %s b WHERE b.id = :id', Book::class))->execute(['id' => $first->rowIds[0]]);
+
+        try {
+            $reloaded = $walker->batch($definition, 'title', Direction::Asc, until: $first->lastCursor);
+
+            self::assertSame([], $reloaded->rowIds);
+            self::assertNull($reloaded->total);
+            self::assertNotNull($reloaded->nextCursor);
+
+            $resumed = $walker->batch($definition, 'title', Direction::Asc, $reloaded->nextCursor);
+
+            self::assertSame($second->rowIds, $resumed->rowIds);
+            self::assertSame(0, $resumed->offset);
+        } finally {
+            $entityManager->clear();
+            self::fixtures()->reset();
+        }
     }
 
     public function testTheBatchReadsOneRowMoreToKnowWhetherItEnds(): void
@@ -182,6 +271,16 @@ final class KeysetWalkTest extends KernelTestCase
         };
 
         return ReferenceOrder::ids($entityManager->getRepository(Book::class)->findAll(), $columns, static fn (Book $book): string => (string) $book->id, $direction);
+    }
+
+    private function executedCounts(): int
+    {
+        $queries = self::getContainer()->get('doctrine.debug_data_holder');
+        \assert($queries instanceof DebugDataHolder);
+        $executed = $queries->getData()['default'] ?? [];
+        \assert(\is_array($executed));
+
+        return \count(array_filter($executed, static fn (mixed $query): bool => \is_array($query) && \is_string($query['sql'] ?? null) && 1 === preg_match('/\bCOUNT\s*\(/i', $query['sql'])));
     }
 
     private function walker(): ListingWalker

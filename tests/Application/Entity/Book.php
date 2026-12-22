@@ -9,6 +9,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'demo_book')]
+#[ORM\Index(name: 'demo_book_author', columns: ['author', 'title', 'id'])]
 final class Book
 {
     #[ORM\Id]

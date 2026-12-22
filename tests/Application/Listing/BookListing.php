@@ -12,7 +12,7 @@ use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingSource;
 use Ogmdev\InfiniteListingBundle\Listing\Nulls;
 
-#[AsInfiniteListing('books', defaultSort: 'title')]
+#[AsInfiniteListing('books', defaultSort: 'title', countTotal: true)]
 #[SortKey('title', 'b.title')]
 #[SortKey('author', ['b.author', 'b.title'])]
 #[SortKey('published', 'b.publishedAt', defaultDirection: Direction::Desc)]

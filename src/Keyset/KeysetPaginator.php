@@ -42,8 +42,6 @@ final readonly class KeysetPaginator
         $identifier = $this->columns->identifier($queryBuilder);
         $identifier = $identifier->withBindingType($types->bindingType($identifier->type));
 
-        $total = $window->withTotal ? $this->count(clone $queryBuilder) : null;
-
         $limit = $window->until instanceof CursorPayload ? $definition->untilMaxRows : $definition->batchSize;
         $results = $this->read($queryBuilder, $columns, $identifier, $window, $limit, $platform);
 
@@ -78,7 +76,17 @@ final readonly class KeysetPaginator
             ));
         }
 
-        $nextCursor = $more || ($window->until instanceof CursorPayload && null !== $lastCursor) ? $lastCursor : null;
+        $nextCursor = match (true) {
+            $more => $lastCursor,
+            $window->until instanceof CursorPayload => $lastCursor ?? $this->cursors->encode($window->until->withPosition($offset)),
+            default => null,
+        };
+        $reachesTheEnd = !$more && !$window->until instanceof CursorPayload;
+        $total = match (true) {
+            $reachesTheEnd => $offset + \count($entities),
+            $window->withTotal => $this->count(clone $queryBuilder),
+            default => null,
+        };
         $rows = $decorator?->decorate($entities, $criteria) ?? $entities;
 
         return new Batch($rows, $rowIds, $offset, $nextCursor, $lastCursor, $total);
@@ -97,6 +105,7 @@ final readonly class KeysetPaginator
             }
         }
 
+        $asRow = RowFunction::seeksIndex($queryBuilder->getEntityManager());
         $segments = Segment::of($columns);
         $first = $window->after instanceof CursorPayload ? $this->segmentHolding($segments, $window->after) : 0;
         $last = $window->until instanceof CursorPayload ? $this->segmentHolding($segments, $window->until) : \count($segments) - 1;
@@ -112,10 +121,10 @@ final readonly class KeysetPaginator
             $this->order($query, $columns, $segment, $identifier, $window->direction, $platform);
 
             if ($position === $first && $window->after instanceof CursorPayload) {
-                $this->restrict($query, SeekCondition::after($segment->ordered, $identifier, $window->direction, $segment->seekValues($window->after), $window->after->id, 'il_a'));
+                $this->restrict($query, SeekCondition::after($segment->ordered, $identifier, $window->direction, $segment->seekValues($window->after), $window->after->id, 'il_a', $asRow));
             }
             if ($position === $last && $window->until instanceof CursorPayload) {
-                $this->restrict($query, SeekCondition::atOrBefore($segment->ordered, $identifier, $window->direction, $segment->seekValues($window->until), $window->until->id, 'il_u'));
+                $this->restrict($query, SeekCondition::atOrBefore($segment->ordered, $identifier, $window->direction, $segment->seekValues($window->until), $window->until->id, 'il_u', $asRow));
             }
 
             $rows = $query->setFirstResult(0)->setMaxResults($limit + 1 - \count($results))->getQuery()->getResult();

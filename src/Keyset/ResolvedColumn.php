@@ -18,16 +18,17 @@ final readonly class ResolvedColumn
         public Nulls $nulls,
         public bool $nullable,
         public ?ParameterType $bindingType = null,
+        public bool $inListedTable = false,
     ) {
     }
 
     public function withBindingType(?ParameterType $bindingType): self
     {
-        return new self($this->expression, $this->type, $this->nulls, $this->nullable, $bindingType);
+        return new self($this->expression, $this->type, $this->nulls, $this->nullable, $bindingType, $this->inListedTable);
     }
 
     public function asNotNullable(): self
     {
-        return new self($this->expression, $this->type, $this->nulls, false, $this->bindingType);
+        return new self($this->expression, $this->type, $this->nulls, false, $this->bindingType, $this->inListedTable);
     }
 }

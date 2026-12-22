@@ -1,7 +1,7 @@
 {%- set controller = '@ogmdev/infinite-listing-bundle/listing' -%}
 {%- if listing.fragment -%}
     {%- block stream -%}
-        <turbo-stream action="{{ listing.reloading ? 'update' : 'append' }}" target="{{ listing.rowsId }}"{% if listing.lastCursor %} data-cursor="{{ listing.lastCursor }}"{% endif %}><template>{{ block('row_list') }}</template></turbo-stream>
+        <turbo-stream action="{{ listing.reloading ? 'update' : 'append' }}" target="{{ listing.rowsId }}"{% if listing.lastCursor %} data-cursor="{{ listing.lastCursor }}"{% endif %}{% if listing.total is not null %} data-total="{{ listing.total }}"{% endif %}><template>{{ block('row_list') }}</template></turbo-stream>
         {%- if listing.reloading -%}
             <turbo-stream action="update" target="{{ listing.prefix }}-more"><template>{% if listing.hasMore %}{{ block('next_frame') }}{% endif %}</template></turbo-stream>
         {%- elseif listing.hasMore -%}

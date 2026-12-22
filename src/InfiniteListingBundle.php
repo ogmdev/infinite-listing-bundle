@@ -7,6 +7,7 @@ namespace Ogmdev\InfiniteListingBundle;
 use Ogmdev\InfiniteListingBundle\Attribute\AsInfiniteListing;
 use Ogmdev\InfiniteListingBundle\Bridge\SyliusGrid\KeysetDriver;
 use Ogmdev\InfiniteListingBundle\DependencyInjection\Compiler\ListingPass;
+use Ogmdev\InfiniteListingBundle\DependencyInjection\Compiler\RowFunctionPass;
 use Symfony\Component\AssetMapper\AssetMapperInterface;
 use Symfony\Component\Config\Definition\Configurator\DefinitionConfigurator;
 use Symfony\Component\DependencyInjection\ChildDefinition;
@@ -24,7 +25,7 @@ final class InfiniteListingBundle extends AbstractBundle
             ->children()
                 ->integerNode('batch_size')->min(1)->max(200)->defaultValue(25)->end()
                 ->integerNode('until_max_rows')->min(1)->max(5000)->defaultValue(500)->end()
-                ->booleanNode('count_total')->defaultTrue()->end()
+                ->booleanNode('count_total')->defaultFalse()->end()
                 ->scalarNode('cursor_secret')->cannotBeEmpty()->defaultValue('%kernel.secret%')->end()
                 ->arrayNode('virtualization')
                     ->addDefaultsIfNotSet()
@@ -85,6 +86,7 @@ final class InfiniteListingBundle extends AbstractBundle
     public function build(ContainerBuilder $container): void
     {
         $container->addCompilerPass(new ListingPass());
+        $container->addCompilerPass(new RowFunctionPass());
     }
 
     /**

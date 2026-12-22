@@ -34,6 +34,7 @@ final readonly class ColumnResolver
                 $column->type ?? $mapping['type'] ?? null,
                 $column->nulls,
                 $column->nullable ?? $mapping['nullable'] ?? true,
+                inListedTable: $mapping['inListedTable'] ?? false,
             );
         }, $columns);
     }
@@ -98,7 +99,7 @@ final readonly class ColumnResolver
     /**
      * @param array<string, ClassMetadata<object>> $classes
      *
-     * @return array{type: ?string, nullable: bool}|null
+     * @return array{type: ?string, nullable: bool, inListedTable: bool}|null
      */
     private function mappedField(QueryBuilder $queryBuilder, array $classes, string $expression): ?array
     {
@@ -115,6 +116,7 @@ final readonly class ColumnResolver
         return [
             'type' => $metadata->getTypeOfField($matches[2]),
             'nullable' => $joinedThroughOuterJoin || $metadata->isNullable($matches[2]),
+            'inListedTable' => $matches[1] === ($queryBuilder->getRootAliases()[0] ?? null) && !$metadata->isInheritanceTypeJoined(),
         ];
     }
 

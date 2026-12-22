@@ -17,7 +17,7 @@ test('loads the next batches at the bottom and announces them', async ({ page })
     expect(violations).toEqual([]);
 });
 
-test('reaches the end of the list and removes the sentinel', async ({ page }) => {
+async function readEveryDocument(page) {
     await page.goto('/documents');
     await waitForController(page, 'documents');
     const rows = page.locator('#documents-rows > [role="row"]');
@@ -28,9 +28,16 @@ test('reaches the end of the list and removes the sentinel', async ({ page }) =>
         await expect.poll(() => rows.count()).toBeGreaterThan(before);
     }
 
+    return rows;
+}
+
+test('reaches the end of the list and removes the sentinel', async ({ page }) => {
+    const rows = await readEveryDocument(page);
+
     await expect(rows).toHaveCount(120);
     await expect(page.locator('turbo-frame#documents-next')).toHaveCount(0);
-    await expect(page.locator('[data-infinite-listing="documents"] [role="status"]')).toHaveText('120 lignes chargées');
+    await expect(page.locator('[data-infinite-listing="documents"] [role="status"]')).toHaveText('120 lignes chargées sur 120');
+    await expect(page.locator('[data-infinite-listing="documents"] [role="table"]')).toHaveAttribute('aria-rowcount', '121');
 });
 
 test('a sort link restarts the list from its first batch in the URL', async ({ page }) => {
@@ -86,6 +93,18 @@ test('a 401 on a batch reloads the page', async ({ page }) => {
     await reload;
 
     await expect(page).toHaveURL(/\/books$/);
+});
+
+test('coming back through the history forgets the total learnt at the end', async ({ page }) => {
+    await readEveryDocument(page);
+    await expect(page.locator('[role="table"]')).toHaveAttribute('aria-rowcount', '121');
+
+    await page.getByRole('link', { name: 'Livres', exact: true }).click();
+    await expect(page).toHaveURL(/\/books$/);
+    await page.goBack();
+
+    await expect(page.locator('#documents-rows > [role="row"]')).toHaveCount(10);
+    await expect(page.locator('[role="table"]')).toHaveAttribute('aria-rowcount', '-1');
 });
 
 test('coming back through the history restores a working first batch', async ({ page }) => {

@@ -5,10 +5,14 @@
 - Keyset cursor bound to its listing, sort and direction, signed, portable across MySQL, MariaDB,
   PostgreSQL and SQLite, with `NULL`s placed first or last on every database. Its seek condition
   opens with a range on the leading column, so an index starts the scan at the cursor, and a
-  nullable leading column is read in two segments, values then `NULL`s, each in index order.
+  nullable leading column is read in two segments, values then `NULL`s, each in index order. On
+  PostgreSQL and SQLite it is a row comparison when the sort allows it, so a batch does not read the
+  rows sharing the cursor's leading value.
 - Fragment negotiation on `Turbo-Frame` and `Accept`, `422` for a foreign cursor, a `401` entry
   point decorator for fragments.
 - Turbo Streams batches, a lazy sentinel, a reload of the loaded rows through `until`.
+- Total known without a `COUNT` when the list fits in one batch or its end is reached;
+  `count_total: true` counts on a full page load.
 - Stimulus controller: loading, failure and retry, reload on `401`, `aria-live` announcement,
   optional virtualization with `@tanstack/virtual-core`.
 - Neutral Twig templates and French and English translations.

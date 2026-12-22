@@ -27,31 +27,35 @@ final readonly class SeekCondition
      * @param list<ResolvedColumn>             $columns
      * @param list<int|float|string|bool|null> $values
      */
-    public static function after(array $columns, ResolvedColumn $identifier, Direction $direction, array $values, int|string $id, string $parameterPrefix): self
+    public static function after(array $columns, ResolvedColumn $identifier, Direction $direction, array $values, int|string $id, string $parameterPrefix, bool $asRow = false): self
     {
-        return self::build($columns, $identifier, $direction, $values, $id, $parameterPrefix, true);
+        return self::build($columns, $identifier, $direction, $values, $id, $parameterPrefix, true, $asRow);
     }
 
     /**
      * @param list<ResolvedColumn>             $columns
      * @param list<int|float|string|bool|null> $values
      */
-    public static function atOrBefore(array $columns, ResolvedColumn $identifier, Direction $direction, array $values, int|string $id, string $parameterPrefix): self
+    public static function atOrBefore(array $columns, ResolvedColumn $identifier, Direction $direction, array $values, int|string $id, string $parameterPrefix, bool $asRow = false): self
     {
-        return self::build($columns, $identifier, $direction, $values, $id, $parameterPrefix, false);
+        return self::build($columns, $identifier, $direction, $values, $id, $parameterPrefix, false, $asRow);
     }
 
     /**
      * @param list<ResolvedColumn>             $columns
      * @param list<int|float|string|bool|null> $values
      */
-    private static function build(array $columns, ResolvedColumn $identifier, Direction $direction, array $values, int|string $id, string $parameterPrefix, bool $after): self
+    private static function build(array $columns, ResolvedColumn $identifier, Direction $direction, array $values, int|string $id, string $parameterPrefix, bool $after, bool $asRow): self
     {
         if (\count($values) !== \count($columns)) {
             throw InvalidCursor::shapeMismatch();
         }
 
         $operator = $after === (Direction::Asc === $direction) ? '>' : '<';
+        if ($asRow && self::comparesAsRow($columns, $values)) {
+            return self::row([...$columns, $identifier], $operator.($after ? '' : '='), [...$values, $id], $parameterPrefix);
+        }
+
         $parameters = [];
         $idParameter = $parameterPrefix.'id';
         $parameters[$idParameter] = ['value' => $id, 'type' => $identifier->bindingType ?? self::parameterType($id)];
@@ -91,6 +95,37 @@ final readonly class SeekCondition
         }
 
         return new self($condition, $parameters);
+    }
+
+    /**
+     * @param list<ResolvedColumn>             $columns
+     * @param list<int|float|string|bool|null> $values
+     *
+     * @phpstan-assert-if-true list<int|float|string|bool> $values
+     */
+    private static function comparesAsRow(array $columns, array $values): bool
+    {
+        return [] !== $columns
+            && !\in_array(null, $values, true)
+            && array_all($columns, static fn (ResolvedColumn $column): bool => $column->inListedTable && !$column->nullable);
+    }
+
+    /**
+     * @param non-empty-list<ResolvedColumn>        $columns
+     * @param non-empty-list<int|float|string|bool> $values
+     */
+    private static function row(array $columns, string $operator, array $values, string $parameterPrefix): self
+    {
+        $placeholders = [];
+        $parameters = [];
+        foreach ($columns as $index => $column) {
+            $parameter = $parameterPrefix.$index;
+            $placeholders[] = ':'.$parameter;
+            $parameters[$parameter] = ['value' => $values[$index], 'type' => $column->bindingType ?? self::parameterType($values[$index])];
+        }
+        $expressions = array_map(static fn (ResolvedColumn $column): string => $column->expression, $columns);
+
+        return new self(\sprintf('%s %s %s', RowFunction::dql($expressions), $operator, RowFunction::dql($placeholders)), $parameters);
     }
 
     private static function leadingBound(ResolvedColumn $column, int|float|string|bool|null $value, string $operator, string $parameter, bool $after): ?string

@@ -4,6 +4,8 @@ import { rowsFromNodes } from './row_store.js';
 
 const STREAM_MEDIA_TYPE = 'text/vnd.turbo-stream.html';
 const UNAUTHORIZED = 401;
+const HEADER_ROWS = 1;
+const ARIA_UNKNOWN_COUNT = -1;
 
 export default class extends Controller {
     static targets = ['rows', 'spacer', 'error', 'retry', 'status', 'more'];
@@ -194,6 +196,7 @@ export default class extends Controller {
         }
         const action = stream.getAttribute('action');
         const cursor = stream.dataset.cursor ?? '';
+        const total = stream.dataset.total === undefined ? null : Number(stream.dataset.total);
         const virtual = this.#virtual;
 
         if (virtual !== null) {
@@ -201,10 +204,10 @@ export default class extends Controller {
                 const rows = rowsFromNodes(element.templateContent.children, this.#rowIdPrefix);
                 if (action === 'update') {
                     virtual.replace(rows);
-                    this.#rowsReceived(rows.length, cursor, true);
+                    this.#rowsReceived(rows.length, cursor, true, total);
                 } else {
                     virtual.append(rows);
-                    this.#rowsReceived(rows.length, cursor, false);
+                    this.#rowsReceived(rows.length, cursor, false, total);
                 }
             };
 
@@ -215,17 +218,19 @@ export default class extends Controller {
         event.detail.render = async (element) => {
             const count = rowsFromNodes(element.templateContent.children, this.#rowIdPrefix).length;
             await render(element);
-            this.#rowsReceived(count, cursor, action === 'update');
+            this.#rowsReceived(count, cursor, action === 'update', total);
         };
     }
 
-    #rowsReceived(count, cursor, replaced) {
+    #rowsReceived(count, cursor, replaced, total) {
         this.loadedValue = replaced ? count : this.loadedValue + count;
         if (cursor !== '') {
             this.lastCursorValue = cursor;
         }
-        if (this.totalValue >= 0 && this.loadedValue > this.totalValue) {
-            this.totalValue = this.loadedValue;
+        if (total !== null) {
+            this.#setTotal(total);
+        } else if (this.totalValue >= 0 && this.loadedValue > this.totalValue) {
+            this.#setTotal(this.loadedValue);
         }
         if (this.hasStatusTarget) {
             this.statusTarget.textContent = announcement(this.messagesValue, this.localeValue, this.loadedValue, this.totalValue);
@@ -234,6 +239,13 @@ export default class extends Controller {
             prefix: this.prefixValue,
             detail: { loaded: this.loadedValue, total: this.totalValue, added: count },
         });
+    }
+
+    #setTotal(total) {
+        this.totalValue = total;
+        if (this.hasRowsTarget) {
+            this.rowsTarget.closest('[aria-rowcount]')?.setAttribute('aria-rowcount', String(total >= 0 ? total + HEADER_ROWS : ARIA_UNKNOWN_COUNT));
+        }
     }
 
     #setBusy(busy) {
@@ -276,7 +288,7 @@ export default class extends Controller {
             this.moreTarget.innerHTML = this.#initial.more;
         }
         this.loadedValue = this.#initial.loaded;
-        this.totalValue = this.#initial.total;
+        this.#setTotal(this.#initial.total);
         this.lastCursorValue = this.#initial.lastCursor;
         this.element.setAttribute('aria-busy', 'false');
         this.#hideFailure();

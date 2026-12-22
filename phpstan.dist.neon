@@ -12,7 +12,7 @@ parameters:
         - config
         - tests
     excludePaths:
-        - tests/Application/var
+        - tests/Application/var (?)
         - tests/e2e
-        - tests/Application/config/reference.php
+        - tests/Application/config/reference.php (?)
     tmpDir: var/phpstan

@@ -8,6 +8,7 @@ test('keeps the DOM bounded while scrolling through every row', async ({ page })
     const status = page.locator('[data-infinite-listing="virtual-books"] [role="status"]');
     const mounted = page.locator('#virtual-books-rows > tr');
     let maximum = 0;
+    await expect(page.locator('[data-infinite-listing="virtual-books"] table')).toHaveAttribute('aria-rowcount', '-1');
 
     for (let step = 0; step < 400 && (await status.textContent()) !== '600 lignes chargées sur 600'; step++) {
         await page.mouse.wheel(0, 1600);
@@ -16,6 +17,7 @@ test('keeps the DOM bounded while scrolling through every row', async ({ page })
     }
 
     await expect(status).toHaveText('600 lignes chargées sur 600');
+    await expect(page.locator('[data-infinite-listing="virtual-books"] table')).toHaveAttribute('aria-rowcount', '601');
     expect(maximum).toBeGreaterThan(0);
     expect(maximum).toBeLessThanOrEqual(40);
     await expect(page.locator('[data-infinite-listing-spacer]')).toHaveCount(2);

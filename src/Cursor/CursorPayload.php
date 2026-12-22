@@ -23,4 +23,9 @@ final readonly class CursorPayload
             throw InvalidCursor::malformed();
         }
     }
+
+    public function withPosition(int $position): self
+    {
+        return new self($this->listing, $this->sort, $this->direction, $this->values, $this->id, $position);
+    }
 }

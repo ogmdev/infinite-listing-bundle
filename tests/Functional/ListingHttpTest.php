@@ -140,17 +140,22 @@ final class ListingHttpTest extends WebTestCase
         self::assertSame('-1', Html::one($page, '[role="table"]')->getAttribute('aria-rowcount'));
         self::assertSame('-1', Html::one($page, '[data-infinite-listing="documents"]')->getAttribute(self::VALUE.'total-value'));
         self::assertNotNull($page->querySelector('template['.self::VALUE.'target="spacer"]'));
+        self::assertSame('/documents?sort=label&direction=desc', Html::one($page, '[data-sort-key="label"] a')->getAttribute('href'));
 
         $ids = Html::ids($page, '#documents-rows > [role="row"]');
         $next = Html::one($page, 'turbo-frame#documents-next')->getAttribute('src');
+        $totals = [];
         while (null !== $next) {
             $stream = $this->fragment($client, $next, 'documents-next');
+            $totals[] = Html::one($stream, 'turbo-stream[target="documents-rows"]')->getAttribute('data-total');
             $ids = [...$ids, ...Html::ids(Html::templateContent(Html::one($stream, 'turbo-stream[target="documents-rows"] template')), '[role="row"]')];
             $next = $this->nextUrl($stream, 'documents-next');
         }
 
         self::assertCount(DemoFixtures::DOCUMENTS, $ids);
         self::assertSame($ids, array_values(array_unique($ids)));
+        self::assertSame((string) DemoFixtures::DOCUMENTS, array_pop($totals));
+        self::assertSame([null], array_values(array_unique($totals)));
     }
 
     public function testUntilReloadsTheLoadedRowsAndRestoresTheSentinel(): void
