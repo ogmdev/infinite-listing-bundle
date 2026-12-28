@@ -36,12 +36,15 @@ export class VirtualWindow {
     #estimatedRowHeight;
     #store = new RowStore();
     #nodes = new Map();
+    #measured = new WeakSet();
+    #edits = new Map();
     #cleanups = [];
     #virtualizer = null;
     #top = null;
     #bottom = null;
     #rendering = false;
     #renderRequested = false;
+    #paused = false;
 
     constructor({ core, rows, spacerTemplate, idPrefix, overscan, estimatedRowHeight }) {
         this.#core = core;
@@ -57,8 +60,7 @@ export class VirtualWindow {
         this.#bottom = createSpacer(this.#spacerTemplate);
         this.#fitSpacerToColumns(this.#top.size);
         this.#fitSpacerToColumns(this.#bottom.size);
-        this.#rows.before(this.#top.spacer);
-        this.#rows.after(this.#bottom.spacer);
+        this.attachSpacers();
 
         this.#store.append(rowsFromNodes(this.#rows.children, this.#idPrefix));
         this.#rows.replaceChildren();
@@ -69,7 +71,7 @@ export class VirtualWindow {
             getScrollElement: () => window,
             estimateSize: () => this.#estimatedRowHeight,
             overscan: this.#overscan,
-            getItemKey: (index) => this.#store.idAt(index) ?? index,
+            getItemKey: this.#itemKeys(),
             scrollMargin: this.#listTop(),
             indexAttribute: INDEX_ATTRIBUTE,
             observeElementRect: core.observeWindowRect,
@@ -80,6 +82,9 @@ export class VirtualWindow {
         this.#cleanups.push(this.#virtualizer._didMount());
 
         const syncMargin = () => {
+            if (this.#paused) {
+                return;
+            }
             const margin = this.#listTop();
             if (this.#virtualizer && margin !== this.#virtualizer.options.scrollMargin) {
                 this.#virtualizer.setOptions({ ...this.#virtualizer.options, scrollMargin: margin });
@@ -98,22 +103,71 @@ export class VirtualWindow {
         this.#cleanups = [];
         this.#virtualizer = null;
         this.#nodes.clear();
+        this.#edits.clear();
+        this.detachSpacers();
+    }
+
+    get paused() {
+        return this.#paused;
+    }
+
+    pause() {
+        this.#paused = true;
+        this.#nodes.clear();
+        this.#edits.clear();
+        this.detachSpacers();
+    }
+
+    resume() {
+        this.#paused = false;
+        this.#rows.replaceChildren();
+        this.attachSpacers();
+        this.render();
+    }
+
+    attachSpacers() {
+        this.#rows.before(this.#top.spacer);
+        this.#rows.after(this.#bottom.spacer);
+    }
+
+    detachSpacers() {
         this.#top?.spacer.remove();
         this.#bottom?.spacer.remove();
     }
 
     append(rows) {
-        const added = this.#store.append(rows);
-        this.#refreshCount();
+        this.#unmount(rows.map((row) => row.id));
+        this.#store.append(rows);
+        this.#storeChanged();
+    }
 
-        return added;
+    prepend(rows) {
+        this.#unmount(rows.map((row) => row.id));
+        this.#store.prepend(rows);
+        this.#storeChanged();
     }
 
     replace(rows) {
-        this.#nodes.forEach((node) => node.remove());
-        this.#nodes.clear();
+        this.#unmount([...this.#nodes.keys()]);
         this.#store.reset(rows);
-        this.#refreshCount();
+        this.#storeChanged();
+    }
+
+    htmlOf(ids) {
+        return this.#store.htmlOf(ids);
+    }
+
+    async edit(elementId, change) {
+        const id = this.#rowHolding(elementId);
+        if (id === undefined) {
+            return change();
+        }
+        const edit = this.#openEdit(id);
+        try {
+            return await change();
+        } finally {
+            this.#closeEdit(id, edit);
+        }
     }
 
     render() {
@@ -138,17 +192,94 @@ export class VirtualWindow {
         }
     }
 
-    #refreshCount() {
+    #rowHolding(elementId) {
+        const element = document.getElementById(elementId);
+        if (element === null) {
+            return this.#store.idHolding(elementId);
+        }
+
+        return [...this.#nodes.keys()].find((id) => this.#nodesOf(id).some((node) => node.contains(element)));
+    }
+
+    #nodesOf(id) {
+        const edit = this.#edits.get(id);
+        if (edit === undefined) {
+            return this.#nodes.has(id) ? [this.#nodes.get(id)] : [];
+        }
+        const nodes = [edit.start];
+        while (nodes.at(-1) !== edit.end) {
+            nodes.push(nodes.at(-1).nextSibling);
+        }
+
+        return nodes;
+    }
+
+    #openEdit(id) {
+        let edit = this.#edits.get(id);
+        if (edit === undefined) {
+            const row = this.#nodes.get(id) ?? this.#mount(id);
+            edit = { start: document.createComment(''), end: document.createComment(''), pending: 0 };
+            row.before(edit.start);
+            row.after(edit.end);
+            this.#edits.set(id, edit);
+        }
+        edit.pending++;
+
+        return edit;
+    }
+
+    #closeEdit(id, edit) {
+        edit.pending--;
+        if (this.#edits.get(id) !== edit) {
+            edit.start.remove();
+            edit.end.remove();
+
+            return;
+        }
+        if (edit.pending > 0) {
+            return;
+        }
+        const rows = this.#nodesOf(id).filter((node) => node instanceof Element && node.id.startsWith(this.#idPrefix));
+        this.#nodesOf(id).filter((node) => !rows.includes(node)).forEach((node) => node.remove());
+        this.#edits.delete(id);
+        this.#nodes.delete(id);
+        this.#unmount(rows.filter((row) => this.#nodes.get(row.id) !== row).map((row) => row.id));
+        rows.forEach((row) => this.#nodes.set(row.id, row));
+        this.#store.replaceRow(id, rowsFromNodes(rows, this.#idPrefix));
+        this.#storeChanged();
+    }
+
+    #mount(id) {
+        const node = buildRow(this.#store.htmlOf(new Set([id])));
+        this.#rows.append(node);
+        this.#nodes.set(id, node);
+
+        return node;
+    }
+
+    #unmount(ids) {
+        for (const id of ids) {
+            this.#nodesOf(id).forEach((node) => node.remove());
+            this.#edits.delete(id);
+            this.#nodes.delete(id);
+        }
+    }
+
+    #itemKeys() {
+        return (index) => this.#store.idAt(index) ?? index;
+    }
+
+    #storeChanged() {
         if (!this.#virtualizer) {
             return;
         }
-        this.#virtualizer.setOptions({ ...this.#virtualizer.options, count: this.#store.count });
+        this.#virtualizer.setOptions({ ...this.#virtualizer.options, count: this.#store.count, getItemKey: this.#itemKeys() });
         this.render();
     }
 
     #renderWindow() {
         const virtualizer = this.#virtualizer;
-        if (!virtualizer) {
+        if (!virtualizer || this.#paused) {
             return;
         }
         virtualizer._willUpdate();
@@ -162,12 +293,7 @@ export class VirtualWindow {
                 wanted.add(id);
             }
         }
-        for (const [id, node] of this.#nodes) {
-            if (!wanted.has(id)) {
-                node.remove();
-                this.#nodes.delete(id);
-            }
-        }
+        this.#unmount([...this.#nodes.keys()].filter((id) => !wanted.has(id) && !this.#edits.has(id)));
 
         let previous = null;
         for (const item of items) {
@@ -177,23 +303,24 @@ export class VirtualWindow {
                 continue;
             }
             let node = this.#nodes.get(id);
-            const fresh = node === undefined;
-            if (fresh) {
+            if (node === undefined) {
                 node = buildRow(html);
                 this.#nodes.set(id, node);
             }
             node.setAttribute(INDEX_ATTRIBUTE, String(item.index));
+            const mounted = this.#nodesOf(id);
             if (previous === null) {
-                if (this.#rows.firstElementChild !== node) {
-                    this.#rows.prepend(node);
+                if (this.#rows.firstChild !== mounted[0]) {
+                    this.#rows.prepend(...mounted);
                 }
-            } else if (previous.nextElementSibling !== node) {
-                previous.after(node);
+            } else if (previous.nextSibling !== mounted[0]) {
+                previous.after(...mounted);
             }
-            if (fresh) {
+            if (!this.#measured.has(node)) {
+                this.#measured.add(node);
                 virtualizer.measureElement(node);
             }
-            previous = node;
+            previous = mounted.at(-1);
         }
 
         const first = items[0];

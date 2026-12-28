@@ -186,10 +186,16 @@ sort or filter included.
   reloads every loaded row in one response, for instance after an edit that moves a row.
 - With `virtualize`, rows are kept as HTML in memory, two spacers hold the height and only the rows
   in view, plus the overscan, stay in the DOM.
+- A Turbo Stream whose `target` is a row (`{name}-row-{id}`), or an element with an `id` inside a
+  row, also reaches the virtualized rows out of the DOM, and its change survives the scroll. With
+  `targets`, or from your own JavaScript, a change reaches the rows in the DOM only and is lost once
+  they leave it.
+- A page refreshed by morphing starts the list again from its first batch.
 - No smooth scrolling, no animation.
 - A return through the history is served by Turbo's page cache: the rows already loaded and the
   scroll position come back, and the list goes on from there. A virtualized list, whose rows live in
-  memory, comes back on its first batch.
+  memory, comes back on its first batch, with the rows your streams edited or removed since; a
+  row they inserted is not kept.
 
 ## Authentication
 

@@ -26,6 +26,28 @@ test('reset replaces every row', () => {
     assert.equal(store.idAt(1), undefined);
 });
 
+test('replacing a row puts the new rows at its place, once each', () => {
+    const store = new RowStore();
+    store.append([row('books-row-1'), row('books-row-2'), row('books-row-3'), row('books-row-4')]);
+
+    store.replaceRow('books-row-2', [row('books-row-4', 'moved'), row('books-row-2', 'edited')]);
+    store.replaceRow('books-row-3', []);
+    store.prepend([row('books-row-0')]);
+
+    assert.deepEqual([0, 1, 2, 3].map((index) => store.idAt(index)), ['books-row-0', 'books-row-1', 'books-row-4', 'books-row-2']);
+    assert.equal(store.count, 4);
+    assert.equal(store.htmlOf(new Set(['books-row-2', 'books-row-4'])), 'movededited');
+});
+
+test('finds the row holding an element by its id', () => {
+    const store = new RowStore();
+    store.append([row('books-row-1'), row('books-row-2', '<tr id="books-row-2"><td id="price-2" data-id="price-3"></td></tr>')]);
+
+    assert.equal(store.idHolding('books-row-1'), 'books-row-1');
+    assert.equal(store.idHolding('price-2'), 'books-row-2');
+    assert.equal(store.idHolding('price-3'), undefined);
+});
+
 test('reads only the rows of its listing from a node list', () => {
     const nodes = [
         { nodeType: 1, id: 'books-row-1', outerHTML: '<tr id="books-row-1"></tr>' },

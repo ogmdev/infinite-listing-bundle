@@ -2,17 +2,23 @@ import { Controller } from '@hotwired/stimulus';
 import { announcement } from './announcer.js';
 import { rowsFromNodes } from './row_store.js';
 
+const HTML_MEDIA_TYPE = 'text/html';
 const STREAM_MEDIA_TYPE = 'text/vnd.turbo-stream.html';
 const UNAUTHORIZED = 401;
 const UNPROCESSABLE_CONTENT = 422;
 const HEADER_ROWS = 1;
 const ARIA_UNKNOWN_COUNT = -1;
 const RELOAD_LOOP_WINDOW_MS = 60000;
+const WINDOWED_ATTRIBUTE = 'data-infinite-listing-windowed';
 
 function leadsToAnotherPage(response) {
     const isStream = (response.headers.get('Content-Type') ?? '').startsWith(STREAM_MEDIA_TYPE);
 
     return response.status === UNAUTHORIZED || (response.redirected && response.ok && !isStream);
+}
+
+function afterTurboClonedThePage(callback) {
+    setTimeout(() => setTimeout(callback));
 }
 
 function pageWasJustReloaded() {
@@ -42,24 +48,39 @@ export default class extends Controller {
     #firstBatch = null;
     #failedReload = false;
     #pageIsStale = false;
+    #batches = null;
+    #snapshotTaken = null;
     #onStreamRender = (event) => this.#interceptStream(event);
     #onBeforeCache = () => this.#settleForPageCache();
     #onReloadRequest = () => this.reload();
+    #onBeforeMorph = (event) => {
+        const virtual = this.#virtual;
+        if (event.target !== this.element || virtual === null) {
+            return;
+        }
+        virtual.detachSpacers();
+        queueMicrotask(() => {
+            if (this.#virtual === virtual) {
+                virtual.attachSpacers();
+            }
+        });
+    };
+    #onMorph = (event) => {
+        if (event.target === this.element) {
+            this.#virtualizePage();
+        }
+    };
 
     connect() {
         document.addEventListener('turbo:before-stream-render', this.#onStreamRender);
         document.addEventListener('turbo:before-cache', this.#onBeforeCache);
         window.addEventListener(`${this.prefixValue}:reload`, this.#onReloadRequest);
-
-        if (this.virtualizeValue && this.hasRowsTarget && this.hasSpacerTarget) {
-            this.#firstBatch = {
-                rows: this.rowsTarget.innerHTML,
-                more: this.hasMoreTarget ? this.moreTarget.innerHTML : null,
-                loaded: this.loadedValue,
-                total: this.totalValue,
-                lastCursor: this.lastCursorValue,
-            };
-            this.#startVirtualization();
+        this.element.addEventListener('turbo:before-morph-element', this.#onBeforeMorph);
+        this.element.addEventListener('turbo:morph-element', this.#onMorph);
+        if (!this.#isCopyOfAWindow) {
+            this.#virtualizePage();
+        } else if (!document.documentElement.hasAttribute('data-turbo-preview')) {
+            this.reload();
         }
     }
 
@@ -67,6 +88,8 @@ export default class extends Controller {
         document.removeEventListener('turbo:before-stream-render', this.#onStreamRender);
         document.removeEventListener('turbo:before-cache', this.#onBeforeCache);
         window.removeEventListener(`${this.prefixValue}:reload`, this.#onReloadRequest);
+        this.element.removeEventListener('turbo:before-morph-element', this.#onBeforeMorph);
+        this.element.removeEventListener('turbo:morph-element', this.#onMorph);
         this.#virtual?.stop();
         this.#virtual = null;
     }
@@ -140,6 +163,11 @@ export default class extends Controller {
     }
 
     async reload() {
+        if (this.#isCopyOfAWindow) {
+            await this.#replaceListing();
+
+            return;
+        }
         if (this.lastCursorValue === '' || this.reloadUrlValue === '') {
             return;
         }
@@ -172,6 +200,34 @@ export default class extends Controller {
         }
     }
 
+    async #replaceListing() {
+        this.#setBusy(true);
+        let listing = null;
+        try {
+            const response = await fetch(this.reloadUrlValue, { credentials: 'same-origin', headers: { Accept: HTML_MEDIA_TYPE } });
+            if (leadsToAnotherPage(response)) {
+                this.#leaveForAnotherPage(null);
+
+                return;
+            }
+            if (response.ok) {
+                const page = new DOMParser().parseFromString(await response.text(), HTML_MEDIA_TYPE);
+                listing = page.querySelector(`[data-infinite-listing="${this.prefixValue}"]`);
+            }
+        } catch {
+            listing = null;
+        } finally {
+            this.#setBusy(false);
+        }
+        if (listing === null) {
+            this.#failedReload = true;
+            this.#showFailure(null);
+
+            return;
+        }
+        this.element.replaceWith(document.importNode(listing, true));
+    }
+
     #leaveForAnotherPage(frame) {
         if (pageWasJustReloaded()) {
             this.#showFailure(frame, true);
@@ -179,6 +235,10 @@ export default class extends Controller {
             return;
         }
         window.location.reload();
+    }
+
+    get #isCopyOfAWindow() {
+        return this.#virtual === null && this.element.hasAttribute(WINDOWED_ATTRIBUTE);
     }
 
     get #rowsId() {
@@ -203,6 +263,21 @@ export default class extends Controller {
         return frame && this.element.contains(frame) ? frame : null;
     }
 
+    #virtualizePage() {
+        this.#virtual?.stop();
+        this.#virtual = null;
+        this.element.removeAttribute(WINDOWED_ATTRIBUTE);
+        this.#firstBatch = null;
+        if (!this.virtualizeValue || !this.hasRowsTarget || !this.hasSpacerTarget) {
+            return;
+        }
+        this.#firstBatch = {
+            ids: new Set(rowsFromNodes(this.rowsTarget.children, this.#rowIdPrefix).map((row) => row.id)),
+            ...this.#pagerState(),
+        };
+        this.#startVirtualization();
+    }
+
     async #startVirtualization() {
         const [{ VirtualWindow }, core] = await Promise.all([
             import('./virtual_window.js'),
@@ -220,39 +295,89 @@ export default class extends Controller {
             estimatedRowHeight: this.estimatedRowHeightValue,
         });
         this.#virtual.start();
+        this.element.setAttribute(WINDOWED_ATTRIBUTE, '');
     }
 
     #interceptStream(event) {
         const stream = event.target;
-        if (!(stream instanceof Element) || stream.getAttribute('target') !== this.#rowsId) {
+        if (!(stream instanceof Element)) {
             return;
         }
+        const target = stream.getAttribute('target');
+        if (target === this.#rowsId) {
+            this.#interceptRows(event, stream);
+        } else if (target === this.#pagerId) {
+            this.#renderPagerUnlessOutdated(event);
+        } else if (target !== null && this.virtualizeValue) {
+            const render = event.detail.render;
+            event.detail.render = (element) => (this.#virtual === null
+                ? render(element)
+                : this.#virtual.edit(target, () => render(element)));
+        } else {
+            return;
+        }
+        this.#renderOnceSnapshotTaken(event);
+    }
+
+    #renderOnceSnapshotTaken(event) {
+        const render = event.detail.render;
+        event.detail.render = async (element) => {
+            await this.#snapshotTaken;
+            await render(element);
+        };
+    }
+
+    #interceptRows(event, stream) {
         const action = stream.getAttribute('action');
         const cursor = stream.dataset.cursor ?? '';
         const total = stream.dataset.total === undefined ? null : Number(stream.dataset.total);
-        const virtual = this.#virtual;
+        const render = event.detail.render;
 
-        if (virtual !== null) {
-            event.detail.render = (element) => {
-                const rows = rowsFromNodes(element.templateContent.children, this.#rowIdPrefix);
-                if (action === 'update') {
-                    virtual.replace(rows);
-                    this.#rowsReceived(rows.length, cursor, true, total);
-                } else {
-                    virtual.append(rows);
-                    this.#rowsReceived(rows.length, cursor, false, total);
-                }
-            };
-
-            return;
+        event.detail.render = async (element) => {
+            const rows = rowsFromNodes(element.templateContent.children, this.#rowIdPrefix);
+            if (this.#virtual === null) {
+                await render(element);
+            } else if (action === 'update') {
+                this.#virtual.replace(rows);
+            } else {
+                this.#virtual[action === 'prepend' ? 'prepend' : 'append'](rows);
+            }
+            this.#rowsReceived(rows.length, cursor, action === 'update', total);
+        };
+        if (action === 'append' && cursor !== '') {
+            this.#renderRowsUnlessOutdated(event);
         }
+    }
 
+    #renderRowsUnlessOutdated(event) {
+        const batches = this.#batchesOfThePager();
+        const render = event.detail.render;
+        event.detail.render = (element) => (this.#pagerSource === batches.nextSource ? render(element) : undefined);
+    }
+
+    #renderPagerUnlessOutdated(event) {
+        const batches = this.#batchesOfThePager();
         const render = event.detail.render;
         event.detail.render = async (element) => {
-            const count = rowsFromNodes(element.templateContent.children, this.#rowIdPrefix).length;
+            if (this.#pagerSource !== batches.nextSource) {
+                return;
+            }
             await render(element);
-            this.#rowsReceived(count, cursor, action === 'update', total);
+            batches.nextSource = this.#pagerSource;
         };
+    }
+
+    #batchesOfThePager() {
+        const nextSource = this.#pagerSource;
+        if (this.#batches === null || this.#batches.nextSource !== nextSource) {
+            this.#batches = { nextSource };
+        }
+
+        return this.#batches;
+    }
+
+    get #pagerSource() {
+        return this.#pagerFrame()?.getAttribute('src');
     }
 
     #rowsReceived(count, cursor, replaced, total) {
@@ -320,29 +445,54 @@ export default class extends Controller {
     #settleForPageCache() {
         this.element.setAttribute('aria-busy', 'false');
         this.#hideFailure();
-        if (this.#firstBatch === null) {
-            const frame = this.#pagerFrame();
-            if (frame) {
-                frame.hidden = false;
-            }
-
+        const frame = this.#pagerFrame();
+        if (frame) {
+            frame.hidden = false;
+        }
+        const virtual = this.#virtual;
+        if (virtual === null || virtual.paused) {
             return;
         }
-        this.#restoreFirstBatch(this.#firstBatch);
+        const left = window.scrollX;
+        const top = window.scrollY;
+        const current = this.#pagerState();
+        const status = this.hasStatusTarget ? this.statusTarget.textContent : '';
+
+        virtual.pause();
+        this.element.removeAttribute(WINDOWED_ATTRIBUTE);
+        this.rowsTarget.innerHTML = virtual.htmlOf(this.#firstBatch.ids);
+        this.#restorePager(this.#firstBatch, '');
+
+        this.#snapshotTaken = new Promise((resolve) => afterTurboClonedThePage(resolve)).then(() => {
+            this.#snapshotTaken = null;
+            if (this.#virtual !== virtual || !this.element.isConnected) {
+                return;
+            }
+            this.#restorePager(current, status);
+            this.element.setAttribute(WINDOWED_ATTRIBUTE, '');
+            virtual.resume();
+            window.scrollTo({ left, top, behavior: 'instant' });
+        });
     }
 
-    #restoreFirstBatch(firstBatch) {
-        this.#virtual?.stop();
-        this.#virtual = null;
-        this.rowsTarget.innerHTML = firstBatch.rows;
-        if (this.hasMoreTarget && firstBatch.more !== null) {
-            this.moreTarget.innerHTML = firstBatch.more;
+    #pagerState() {
+        return {
+            more: this.hasMoreTarget ? this.moreTarget.innerHTML : null,
+            loaded: this.loadedValue,
+            total: this.totalValue,
+            lastCursor: this.lastCursorValue,
+        };
+    }
+
+    #restorePager({ more, loaded, total, lastCursor }, status) {
+        if (this.hasMoreTarget && more !== null) {
+            this.moreTarget.innerHTML = more;
         }
-        this.loadedValue = firstBatch.loaded;
-        this.#setTotal(firstBatch.total);
-        this.lastCursorValue = firstBatch.lastCursor;
+        this.loadedValue = loaded;
+        this.#setTotal(total);
+        this.lastCursorValue = lastCursor;
         if (this.hasStatusTarget) {
-            this.statusTarget.textContent = '';
+            this.statusTarget.textContent = status;
         }
     }
 }

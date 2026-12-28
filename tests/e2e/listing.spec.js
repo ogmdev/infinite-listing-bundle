@@ -84,6 +84,29 @@ test('a server error shows the retry instead of Turbo content missing', async ({
     await expect(page.getByText('Content missing')).toHaveCount(0);
 });
 
+test('rows rendered with a delay by the application are all kept in order', async ({ page }) => {
+    await page.goto('/books');
+    await waitForController(page, 'books');
+    await page.evaluate(() => document.addEventListener('turbo:before-stream-render', (event) => {
+        if (event.target.getAttribute('action') !== 'append') {
+            return;
+        }
+        const render = event.detail.render;
+        event.detail.render = async (stream) => {
+            await new Promise((resolve) => setTimeout(resolve, 100));
+            await render(stream);
+        };
+    }));
+
+    await expect(async () => {
+        await scrollToBottom(page);
+        expect(await page.locator('#books-rows > tr').count()).toBeGreaterThanOrEqual(100);
+    }).toPass();
+
+    const indexes = await page.locator('#books-rows > tr').evaluateAll((rows) => rows.map((row) => Number(row.getAttribute('aria-rowindex'))));
+    expect(indexes).toEqual(indexes.map((_, position) => position + 2));
+});
+
 test('the retry of a refused cursor reloads the page', async ({ page }) => {
     await page.goto('/books');
     await waitForController(page, 'books');

@@ -21,7 +21,8 @@
   `count_total: true` counts on a full page load.
 - Stimulus controller: loading, failure announced as an alert, retry, reload on `401` or on a
   redirect to another page, `aria-live` announcement in every plural form of the locale, optional
-  virtualization with `@tanstack/virtual-core`.
+  virtualization with `@tanstack/virtual-core`. A Turbo Stream aimed at a virtualized row applies in
+  or out of the DOM, and the window restarts after a page refresh by morphing.
 - A return through the history gives back the loaded rows and the scroll position; a virtualized
   list restarts from its first batch.
 - Neutral Twig templates and French and English translations.
