@@ -19,13 +19,13 @@
         },
         "importmap": {
             "@hotwired/stimulus": "^3.0.0",
-            "@hotwired/turbo": "^7.1.0 || ^8.0",
+            "@hotwired/turbo": "^8.0",
             "@tanstack/virtual-core": "3.19.11"
         }
     },
     "peerDependencies": {
         "@hotwired/stimulus": "^3.0.0",
-        "@hotwired/turbo": "^7.1.0 || ^8.0",
+        "@hotwired/turbo": "^8.0",
         "@tanstack/virtual-core": "^3.19.11"
     },
     "peerDependenciesMeta": {

@@ -3,6 +3,17 @@
     "description": "Infinite scroll listings for Symfony: a portable NULL-safe keyset cursor, Turbo Streams batches, a Stimulus controller with optional virtualization, and a sylius/grid-bundle bridge.",
     "type": "symfony-bundle",
     "license": "MIT",
+    "authors": [
+        {
+            "name": "Olivier Grandmougin",
+            "homepage": "https://github.com/ogmdev"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/ogmdev/infinite-listing-bundle/issues",
+        "source": "https://github.com/ogmdev/infinite-listing-bundle",
+        "docs": "https://github.com/ogmdev/infinite-listing-bundle/blob/main/docs/index.md"
+    },
     "keywords": [
         "symfony",
         "symfony-ux",
@@ -57,11 +68,7 @@
         "symfony/security-bundle": "Answer 401 to an unauthenticated fragment request through FragmentUnauthorizedEntryPoint"
     },
     "conflict": {
-        "sylius/grid-bundle": "<1.16",
-        "symfony/form": "<7.4 || >=8.0 <8.1",
-        "symfony/options-resolver": "<7.4 || >=8.0 <8.1",
-        "symfony/property-access": "<7.4 || >=8.0 <8.1",
-        "symfony/validator": "<7.4 || >=8.0 <8.1"
+        "sylius/grid-bundle": "<1.16"
     },
     "autoload": {
         "psr-4": {
@@ -87,6 +94,5 @@
         "symfony": {
             "require": "^7.4 || ^8.1"
         }
-    },
-    "minimum-stability": "stable"
+    }
 }

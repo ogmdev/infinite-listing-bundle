@@ -14,7 +14,7 @@ Infinite scroll listings for Symfony, without npm and without a build step:
   Pagerfanta by the keyset.
 
 Requirements: PHP 8.4, Symfony 7.4 or 8.1, Doctrine ORM 3.5 and DBAL 4, Symfony UX Turbo and
-StimulusBundle 3.6.
+StimulusBundle 3.6, Turbo 8.
 
 ## Installation
 

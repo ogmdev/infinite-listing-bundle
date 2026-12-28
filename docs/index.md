@@ -21,6 +21,13 @@ php bin/console importmap:require @tanstack/virtual-core@3.19.11
 
 `@tanstack/virtual-core` is loaded on demand, by a listing that virtualizes only.
 
+Then clear the cache. The one left by the installation can serve a list of controllers without those
+of Symfony UX: neither Turbo nor the listing would start.
+
+```bash
+php bin/console cache:clear
+```
+
 ## Configuration
 
 ```yaml
