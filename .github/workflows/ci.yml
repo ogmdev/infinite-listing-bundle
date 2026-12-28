@@ -82,7 +82,7 @@ jobs:
             }
             file_put_contents("composer.json", json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
           '
-      - run: composer update --no-interaction --no-progress ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
+      - run: composer update --no-interaction --no-progress ${{ matrix.dependencies == 'lowest' && '--prefer-lowest --with symfony/property-access:^7.4' || '' }}
       - run: php tests/Application/bin/console importmap:install --env=test
       - name: Wait for the database
         if: matrix.database != 'sqlite'
