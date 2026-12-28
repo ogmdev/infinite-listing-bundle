@@ -70,7 +70,7 @@ final readonly class QueriedEntities
     }
 
     /**
-     * @return ClassMetadata<object>|null
+     * @return ?ClassMetadata<object>
      */
     public function metadataOf(string $alias): ?ClassMetadata
     {
