@@ -11,6 +11,10 @@
   types included.
 - Fragment negotiation on the `Turbo-Frame` of the listing's pager, `422` for a foreign cursor, a
   `401` entry point decorator for the batches.
+- Sorts and queries a keyset cannot read are refused by an exception: a `smallfloat` column on MySQL
+  and MariaDB, a to-many collection selected without a `WITH` condition.
+- A cursor issued before the columns of its sort changed gets the `422`, and the retry button then
+  reloads the page.
 - Settings that read environment variables.
 - Turbo Streams batches, a lazy sentinel, a reload of the loaded rows through `until`.
 - Total known without a `COUNT` when the list fits in one batch or its end is reached;

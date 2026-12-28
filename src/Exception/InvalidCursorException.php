@@ -25,6 +25,11 @@ final class InvalidCursorException extends \RuntimeException
         return new self(\sprintf('The cursor does not belong to the listing "%s" sorted by "%s" %s.', $listing, $sort, $direction));
     }
 
+    public static function boundToOtherColumns(): self
+    {
+        return new self('The columns of the sort have changed since the cursor was issued.');
+    }
+
     public static function shapeMismatch(): self
     {
         return new self('The cursor does not carry one value per sort column.');

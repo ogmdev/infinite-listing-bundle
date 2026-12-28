@@ -32,6 +32,7 @@ final readonly class CursorCodec
             'l' => $payload->listing,
             's' => $payload->sort,
             'd' => $payload->direction->value,
+            'c' => $payload->columns,
             'v' => array_map($this->encodeValue(...), $payload->values),
             'i' => $this->encodeValue($payload->id),
             'p' => $payload->position,
@@ -63,6 +64,7 @@ final readonly class CursorCodec
             || !\is_string($data['l'] ?? null)
             || !\is_string($data['s'] ?? null)
             || !\is_string($data['d'] ?? null)
+            || !\is_string($data['c'] ?? null)
             || !\is_array($data['v'] ?? null)
             || !array_is_list($data['v'])
             || !\array_key_exists('i', $data)
@@ -80,7 +82,7 @@ final readonly class CursorCodec
             throw InvalidCursorException::malformed();
         }
 
-        return new CursorPayload($listing, $sort, $direction, array_map($this->decodeValue(...), $data['v']), $id, $data['p']);
+        return new CursorPayload($listing, $sort, $direction, $data['c'], array_map($this->decodeValue(...), $data['v']), $id, $data['p']);
     }
 
     private function sign(string $json): string

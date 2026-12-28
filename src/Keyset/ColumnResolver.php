@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Keyset;
 
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping\ClassMetadata;
-use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Ogmdev\InfiniteListingBundle\Attribute\Column;
 use Ogmdev\InfiniteListingBundle\Listing\Nulls;
@@ -24,14 +26,18 @@ final readonly class ColumnResolver
      */
     public function resolve(QueryBuilder $queryBuilder, array $columns): array
     {
-        $classes = $this->classesByAlias($queryBuilder);
+        $entities = QueriedEntities::of($queryBuilder);
+        $entities->assertNoWholeCollectionIsFetched();
+        $platform = $queryBuilder->getEntityManager()->getConnection()->getDatabasePlatform();
 
-        return array_map(function (Column $column) use ($queryBuilder, $classes): ResolvedColumn {
-            $mapping = $this->mappedField($queryBuilder, $classes, $column->expression);
+        return array_map(function (Column $column) use ($queryBuilder, $entities, $platform): ResolvedColumn {
+            $mapping = $this->mappedField($queryBuilder, $entities, $column->expression);
+            $type = $mapping['type'] ?? $column->type;
+            $this->assertReadsBackExactly($column->expression, $type, $platform);
 
             return new ResolvedColumn(
                 trim($column->expression),
-                $mapping['type'] ?? $column->type,
+                $type,
                 $column->nulls,
                 $column->nullable ?? $mapping['nullable'] ?? true,
                 inListedTable: $mapping['inListedTable'] ?? false,
@@ -53,86 +59,29 @@ final readonly class ColumnResolver
     }
 
     /**
-     * @return array<string, ClassMetadata<object>>
-     */
-    private function classesByAlias(QueryBuilder $queryBuilder): array
-    {
-        $entityManager = $queryBuilder->getEntityManager();
-        $classes = [];
-        foreach ($queryBuilder->getRootAliases() as $index => $alias) {
-            $classes[$alias] = $entityManager->getClassMetadata($queryBuilder->getRootEntities()[$index]);
-        }
-
-        /** @var array<string, list<Join>> $joins */
-        $joins = $queryBuilder->getDQLPart('join');
-        foreach ($joins as $rootJoins) {
-            foreach ($rootJoins as $join) {
-                $alias = $join->getAlias();
-                if (null === $alias) {
-                    continue;
-                }
-                $target = $this->joinTarget($classes, $join->getJoin());
-                if (null !== $target) {
-                    $classes[$alias] = $entityManager->getClassMetadata($target);
-                }
-            }
-        }
-
-        return $classes;
-    }
-
-    /**
-     * @param array<string, ClassMetadata<object>> $classes
-     *
-     * @return class-string|null
-     */
-    private function joinTarget(array $classes, string $join): ?string
-    {
-        if (1 === preg_match('/^([A-Za-z_]\w*)\.([A-Za-z_]\w*)$/', $join, $matches)) {
-            $owner = $classes[$matches[1]] ?? null;
-
-            return null !== $owner && $owner->hasAssociation($matches[2]) ? $owner->getAssociationTargetClass($matches[2]) : null;
-        }
-
-        return class_exists($join) ? $join : null;
-    }
-
-    /**
-     * @param array<string, ClassMetadata<object>> $classes
-     *
      * @return array{type: ?string, nullable: bool, inListedTable: bool}|null
      */
-    private function mappedField(QueryBuilder $queryBuilder, array $classes, string $expression): ?array
+    private function mappedField(QueryBuilder $queryBuilder, QueriedEntities $entities, string $expression): ?array
     {
         if (1 !== preg_match(self::PATH, $expression, $matches)) {
             return null;
         }
-        $metadata = $classes[$matches[1]] ?? null;
-        if (null === $metadata || !$metadata->hasField($matches[2])) {
+        $metadata = $entities->metadataOf($matches[1]);
+        if (!$metadata instanceof ClassMetadata || !$metadata->hasField($matches[2])) {
             return null;
         }
 
-        $joinedThroughOuterJoin = $this->isOuterJoined($queryBuilder, $matches[1]);
-
         return [
             'type' => $metadata->getTypeOfField($matches[2]),
-            'nullable' => $joinedThroughOuterJoin || $metadata->isNullable($matches[2]),
+            'nullable' => $entities->isOuterJoined($matches[1]) || $metadata->isNullable($matches[2]),
             'inListedTable' => $matches[1] === ($queryBuilder->getRootAliases()[0] ?? null) && !$metadata->isInheritanceTypeJoined(),
         ];
     }
 
-    private function isOuterJoined(QueryBuilder $queryBuilder, string $alias): bool
+    private function assertReadsBackExactly(string $expression, ?string $type, AbstractPlatform $platform): void
     {
-        /** @var array<string, list<Join>> $joins */
-        $joins = $queryBuilder->getDQLPart('join');
-        foreach ($joins as $rootJoins) {
-            foreach ($rootJoins as $join) {
-                if ($join->getAlias() === $alias) {
-                    return Join::LEFT_JOIN === $join->getJoinType();
-                }
-            }
+        if (Types::SMALLFLOAT === $type && $platform instanceof AbstractMySQLPlatform) {
+            throw new \LogicException(\sprintf('The sort column "%s" is a "%s", which MySQL and MariaDB read back rounded: the next batch would start over. Map it as "%s" or "%s".', trim($expression), $type, Types::FLOAT, Types::DECIMAL));
         }
-
-        return false;
     }
 }

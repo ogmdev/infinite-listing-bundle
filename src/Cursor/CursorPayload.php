@@ -19,6 +19,7 @@ final readonly class CursorPayload
         public string $listing,
         public string $sort,
         public Direction $direction,
+        public string $columns,
         public array $values,
         public int|string $id,
         public int $position,
@@ -30,6 +31,6 @@ final readonly class CursorPayload
 
     public function withPosition(int $position): self
     {
-        return new self($this->listing, $this->sort, $this->direction, $this->values, $this->id, $position);
+        return new self($this->listing, $this->sort, $this->direction, $this->columns, $this->values, $this->id, $position);
     }
 }

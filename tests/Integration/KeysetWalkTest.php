@@ -5,11 +5,17 @@ declare(strict_types=1);
 namespace Ogmdev\InfiniteListingBundle\Tests\Integration;
 
 use Doctrine\DBAL\ParameterType;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query\Expr\Join;
+use Doctrine\ORM\QueryBuilder;
 use Ogmdev\InfiniteListingBundle\Attribute\Column;
+use Ogmdev\InfiniteListingBundle\Attribute\SortKey;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
+use Ogmdev\InfiniteListingBundle\Exception\InvalidCursorException;
 use Ogmdev\InfiniteListingBundle\Keyset\ColumnResolver;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
 use Ogmdev\InfiniteListingBundle\Keyset\ResolvedColumn;
@@ -172,6 +178,69 @@ final class KeysetWalkTest extends KernelTestCase
         $columns = new ColumnResolver()->resolve($query, [new Column('b.title'), new Column('d.label'), new Column('COALESCE(b.author, d.label)')]);
 
         self::assertSame([true, false, false], array_map(static fn (ResolvedColumn $column): bool => $column->inListedTable, $columns));
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(QueryBuilder): QueryBuilder, bool}>
+     */
+    public static function joinedCollections(): iterable
+    {
+        yield 'fetched' => [static fn (QueryBuilder $query): QueryBuilder => $query->leftJoin('b.chapters', 'c')->addSelect('c'), true];
+        yield 'fetched one row per entity' => [static fn (QueryBuilder $query): QueryBuilder => $query->leftJoin('b.chapters', 'c', Join::WITH, 'c.id = 1')->addSelect('c'), false];
+        yield 'counted' => [static fn (QueryBuilder $query): QueryBuilder => $query->leftJoin('b.chapters', 'c')->addSelect('COUNT(c.id) AS chapters')->groupBy('b.id'), false];
+        yield 'filtered on' => [static fn (QueryBuilder $query): QueryBuilder => $query->leftJoin('b.chapters', 'c')->distinct(), false];
+    }
+
+    /**
+     * @param \Closure(QueryBuilder): QueryBuilder $use
+     */
+    #[DataProvider('joinedCollections')]
+    public function testOnlyAWholeFetchedCollectionIsRefused(\Closure $use, bool $refused): void
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        \assert($entityManager instanceof EntityManagerInterface);
+        $query = $use($entityManager->createQueryBuilder()->select('b')->from(Book::class, 'b'));
+
+        if ($refused) {
+            $this->expectException(\LogicException::class);
+            $this->expectExceptionMessageIsOrContains('selects the joined collection "c"');
+        }
+
+        self::assertCount(1, new ColumnResolver()->resolve($query, [new Column('b.title')]));
+    }
+
+    public function testASmallFloatIsRefusedOnlyWhereItIsReadBackRounded(): void
+    {
+        $entityManager = self::getContainer()->get(EntityManagerInterface::class);
+        \assert($entityManager instanceof EntityManagerInterface);
+        $query = $entityManager->createQueryBuilder()->select('b')->from(Book::class, 'b');
+
+        if ($entityManager->getConnection()->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+            $this->expectException(\LogicException::class);
+            $this->expectExceptionMessageIsOrContains('is a "smallfloat"');
+        }
+
+        self::assertCount(1, new ColumnResolver()->resolve($query, [new Column('COALESCE(b.rating, 0)', type: Types::SMALLFLOAT)]));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function changedColumns(): iterable
+    {
+        yield 'of another type' => ['b.publishedAt'];
+        yield 'of the same type' => ['b.author'];
+    }
+
+    #[DataProvider('changedColumns')]
+    public function testACursorIssuedBeforeTheColumnsOfItsSortChangedIsRefused(string $column): void
+    {
+        $walker = $this->walker();
+        $cursor = $walker->batch($walker->definition('books'), 'title', Direction::Asc)->nextCursor;
+        $changed = $walker->definition('books', sortKeys: ['title' => new SortKey('title', $column)]);
+
+        $this->expectException(InvalidCursorException::class);
+        $walker->batch($changed, 'title', Direction::Asc, $cursor);
     }
 
     public function testTheTotalIsCountedOnlyWhenAsked(): void

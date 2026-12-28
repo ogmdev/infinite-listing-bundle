@@ -44,6 +44,12 @@ final readonly class KeysetPaginator
         $identifier = $this->columns->identifier($queryBuilder);
 
         $limit = $window->until instanceof CursorPayload ? $definition->untilMaxRows : $definition->batchSize;
+        $fingerprint = ResolvedColumn::fingerprint([...$columns, $identifier]);
+        foreach ([$window->after, $window->until] as $cursor) {
+            if ($cursor instanceof CursorPayload && $cursor->columns !== $fingerprint) {
+                throw InvalidCursorException::boundToOtherColumns();
+            }
+        }
         $results = $this->read($queryBuilder, $columns, $identifier, $window, $limit, $platform);
 
         $more = \count($results) > $limit;
@@ -68,6 +74,7 @@ final readonly class KeysetPaginator
                 $definition->name,
                 $window->sort,
                 $window->direction,
+                $fingerprint,
                 array_map(
                     static fn (int $index): int|float|string|bool|null => self::databaseValue($connection, $last[self::VALUE_ALIAS.$index] ?? null, $columns[$index]),
                     array_keys($columns),
@@ -99,12 +106,6 @@ final readonly class KeysetPaginator
      */
     private function read(QueryBuilder $queryBuilder, array $columns, ResolvedColumn $identifier, Window $window, int $limit, AbstractPlatform $platform): array
     {
-        foreach ([$window->after, $window->until] as $cursor) {
-            if ($cursor instanceof CursorPayload && \count($cursor->values) !== \count($columns)) {
-                throw InvalidCursorException::shapeMismatch();
-            }
-        }
-
         $asRow = RowFunction::seeksIndex($queryBuilder->getEntityManager());
         $segments = Segment::of($columns);
         $first = $window->after instanceof CursorPayload ? $this->segmentHolding($segments, $window->after) : 0;

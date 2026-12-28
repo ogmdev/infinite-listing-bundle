@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Tests\Support;
 
+use Ogmdev\InfiniteListingBundle\Attribute\SortKey;
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
 use Ogmdev\InfiniteListingBundle\Keyset\Window;
@@ -21,20 +22,20 @@ final readonly class ListingWalker
     ) {
     }
 
-    public function definition(string $listing, ?int $batchSize = null): ListingDefinition
+    /**
+     * @param non-empty-array<string, SortKey>|null $sortKeys
+     */
+    public function definition(string $listing, ?int $batchSize = null, ?array $sortKeys = null): ListingDefinition
     {
         $definition = $this->listings->definition($listing);
-        if (null === $batchSize) {
-            return $definition;
-        }
 
         return new ListingDefinition(
             $definition->name,
             $definition->source,
-            $definition->sortKeys,
+            $sortKeys ?? $definition->sortKeys,
             $definition->defaultSort,
             $definition->defaultDirection,
-            $batchSize,
+            $batchSize ?? $definition->batchSize,
             $definition->untilMaxRows,
             $definition->countTotal,
             $definition->virtualize,

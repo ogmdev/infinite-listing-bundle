@@ -84,6 +84,24 @@ test('a server error shows the retry instead of Turbo content missing', async ({
     await expect(page.getByText('Content missing')).toHaveCount(0);
 });
 
+test('the retry of a refused cursor reloads the page', async ({ page }) => {
+    await page.goto('/books');
+    await waitForController(page, 'books');
+    await page.route(/cursor=/, (route) => route.continue({ url: route.request().url().replace(/cursor=[^&]+/, 'cursor=stale') }));
+
+    await scrollToBottom(page);
+    const retry = page.getByRole('button', { name: 'Réessayer' });
+    await expect(retry).toBeVisible();
+    await page.unroute(/cursor=/);
+    const reload = page.waitForEvent('framenavigated');
+    await retry.click();
+    await reload;
+
+    await waitForController(page, 'books');
+    await scrollToBottom(page);
+    await expect(page.locator('#books-rows > tr')).toHaveCount(50);
+});
+
 test('a 401 on a batch reloads the page', async ({ page }) => {
     await page.goto('/books');
     await waitForController(page, 'books');

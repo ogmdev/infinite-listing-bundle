@@ -4,6 +4,7 @@ import { rowsFromNodes } from './row_store.js';
 
 const STREAM_MEDIA_TYPE = 'text/vnd.turbo-stream.html';
 const UNAUTHORIZED = 401;
+const UNPROCESSABLE_CONTENT = 422;
 const HEADER_ROWS = 1;
 const ARIA_UNKNOWN_COUNT = -1;
 const RELOAD_LOOP_WINDOW_MS = 60000;
@@ -92,7 +93,7 @@ export default class extends Controller {
         }
         if (!fetchResponse.succeeded) {
             event.preventDefault();
-            this.#showFailure(event.target);
+            this.#showFailure(event.target, fetchResponse.statusCode === UNPROCESSABLE_CONTENT);
         }
     }
 
@@ -157,7 +158,7 @@ export default class extends Controller {
             }
             if (!response.ok) {
                 this.#failedReload = true;
-                this.#showFailure(null);
+                this.#showFailure(null, response.status === UNPROCESSABLE_CONTENT);
 
                 return;
             }

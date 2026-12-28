@@ -21,6 +21,14 @@ final readonly class ResolvedColumn
     ) {
     }
 
+    /**
+     * @param non-empty-list<self> $columns
+     */
+    public static function fingerprint(array $columns): string
+    {
+        return hash('xxh32', serialize(array_map(static fn (self $column): array => [$column->expression, $column->type, $column->nulls->name], $columns)));
+    }
+
     public function hydrationType(): ?string
     {
         return $this->mappedField ? $this->type : null;

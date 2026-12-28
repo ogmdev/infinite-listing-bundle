@@ -76,10 +76,16 @@ final readonly class AgencyListing implements ListingSource
 - A mapped path reads its Doctrine type and nullability from the mapping. A computed expression
   declares its nullability, `new Column('COALESCE(…)', nullable: false)`, and its `type` only when
   the ORM hydrates it as an object, as a typed DQL function does.
+- MySQL and MariaDB read a `smallfloat` back rounded, so a sort on one is refused there: map the
+  column as `float` or `decimal`. A computed expression over such a column is not detected.
 - `nulls: Nulls::Last` (the default) or `Nulls::First` places the `NULL`s identically on every
   database, in both directions.
 - The query selects its root entity first. Its ordering and its bounds are replaced by the keyset.
-  A fetch join of a to-many collection is not supported: a batch would cut a collection.
+  A batch counts SQL rows, so a joined to-many collection must not multiply them. Selected without a
+  `WITH` condition, it is refused by an exception: load it from the entities of the batch instead. A
+  condition must keep one row per entity, as a translation in one locale does. Joined only to filter,
+  it needs `distinct()` or `groupBy()` as soon as several of its rows can match, otherwise entities
+  are skipped without an error; an `EXISTS` subquery needs neither.
 - Implement `RowsDecorator` as well to turn a batch of entities into rows (a running balance, a
   view object).
 
@@ -104,7 +110,7 @@ The same action answers the full page and every batch:
 |---|---|---|
 | Page | any other request, a frame of the application or a form redirected by Turbo included; a cursor in its URL is ignored | the page, the first batch read with one extra row, a `COUNT` only with `count_total` |
 | Batch | `Turbo-Frame: {name}-next` | `200 text/vnd.turbo-stream.html`, never a `COUNT` |
-| Batch with an unreadable, forged or other-sort cursor | `InvalidCursorException` | `422` |
+| Batch with an unreadable, forged or other-sort cursor, or one issued before the columns of the sort changed | `InvalidCursorException` | `422` |
 | Reload of the loaded rows | `Turbo-Frame: {name}-next` and `?until={cursor}` | one `update` stream of every row up to that cursor |
 
 ## Templates
@@ -175,7 +181,7 @@ sort or filter included.
 - A network error or a server error shows the message, a `role="alert"`, and the « Réessayer »
   button; a `401`, or a redirect to another page, reloads the page, or shows that failure when the
   page has been reloaded less than a minute before. Once « Réessayer » is pressed, the focus moves to
-  the pager; after that failure it reloads the page.
+  the pager; after that failure or a `422` it reloads the page, which gives a fresh cursor.
 - Events: `{name}:loaded`, `{name}:busy`, `{name}:failed`. Dispatching `{name}:reload` on `window`
   reloads every loaded row in one response, for instance after an edit that moves a row.
 - With `virtualize`, rows are kept as HTML in memory, two spacers hold the height and only the rows
@@ -276,9 +282,9 @@ manager of DoctrineBundle. An entity manager created otherwise keeps the conditi
 
 The value of a mapped field enters the cursor and returns to the query through its Doctrine type,
 so a UUID stored as text or as binary, or a custom type, compares as it is stored. The value of a
-computed expression travels as the database returned it. The cursor is base64url JSON signed with HMAC-SHA256: it
-carries the listing, the sort, the direction, the values of the last row, its identifier and its
-position, which gives `aria-rowindex`.
+computed expression travels as the database returned it. The cursor is base64url JSON signed with
+HMAC-SHA256: it carries the listing, the sort, the direction, a fingerprint of the sort columns, the
+values of the last row, its identifier and its position, which gives `aria-rowindex`.
 
 ## Remote desktops (Citrix and the like)
 
