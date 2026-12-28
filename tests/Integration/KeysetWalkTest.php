@@ -8,7 +8,6 @@ use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
@@ -220,7 +219,7 @@ final class KeysetWalkTest extends KernelTestCase
             $this->expectExceptionMessageIsOrContains('is a "smallfloat"');
         }
 
-        self::assertCount(1, new ColumnResolver()->resolve($query, [new Column('COALESCE(b.rating, 0)', type: Types::SMALLFLOAT)]));
+        self::assertCount(1, new ColumnResolver()->resolve($query, [new Column('COALESCE(b.rating, 0)', type: 'smallfloat')]));
     }
 
     /**

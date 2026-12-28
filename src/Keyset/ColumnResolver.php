@@ -17,6 +17,7 @@ use Ogmdev\InfiniteListingBundle\Listing\Nulls;
  */
 final readonly class ColumnResolver
 {
+    private const string SMALLFLOAT_SINCE_DBAL_4_1 = 'smallfloat';
     private const string PATH = '/^\s*([A-Za-z_]\w*)\.([A-Za-z_][\w.]*)\s*$/';
 
     /**
@@ -80,7 +81,7 @@ final readonly class ColumnResolver
 
     private function assertReadsBackExactly(string $expression, ?string $type, AbstractPlatform $platform): void
     {
-        if (Types::SMALLFLOAT === $type && $platform instanceof AbstractMySQLPlatform) {
+        if (self::SMALLFLOAT_SINCE_DBAL_4_1 === $type && $platform instanceof AbstractMySQLPlatform) {
             throw new \LogicException(\sprintf('The sort column "%s" is a "%s", which MySQL and MariaDB read back rounded: the next batch would start over. Map it as "%s" or "%s".', trim($expression), $type, Types::FLOAT, Types::DECIMAL));
         }
     }
