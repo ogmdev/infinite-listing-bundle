@@ -15,28 +15,30 @@
     {%- block listing -%}
         <div {{ block('listing_attributes') }}>
             {%- block before_table %}{% endblock -%}
-            {%- if listing.empty -%}
-                {%- block empty -%}
-                    <p data-infinite-listing-empty="{{ listing.filtered ? 'no-results' : 'no-data' }}">{{ (listing.filtered ? 'empty.no_results' : 'empty.no_data')|trans({}, 'ogmdev_infinite_listing') }}</p>
-                {%- endblock -%}
-            {%- else -%}
-                {%- block table -%}
-                    <table{% if listing.ariaRowCount is not null %} aria-rowcount="{{ listing.ariaRowCount }}"{% endif %}>
-                        {%- block caption %}{% endblock -%}
-                        <thead>
-                            {%- block head_row -%}
-                                <tr{% if listing.singleRowRecords %} aria-rowindex="1"{% endif %}>{% block head %}{% endblock %}</tr>
+            <div {{ stimulus_target(controller, 'content') }}>
+                {%- if listing.empty -%}
+                    {%- block empty -%}
+                        <p data-infinite-listing-empty="{{ listing.filtered ? 'no-results' : 'no-data' }}">{{ (listing.filtered ? 'empty.no_results' : 'empty.no_data')|trans({}, 'ogmdev_infinite_listing') }}</p>
+                    {%- endblock -%}
+                {%- else -%}
+                    {%- block table -%}
+                        <table{% if listing.ariaRowCount is not null %} aria-rowcount="{{ listing.ariaRowCount }}"{% endif %}>
+                            {%- block caption %}{% endblock -%}
+                            <thead>
+                                {%- block head_row -%}
+                                    <tr{% if listing.singleRowRecords %} aria-rowindex="1"{% endif %}>{% block head %}{% endblock %}</tr>
+                                {%- endblock -%}
+                            </thead>
+                            {%- block rows -%}
+                                <tbody id="{{ listing.rowsId }}" {{ stimulus_target(controller, 'rows') }}>{{ block('row_list') }}</tbody>
                             {%- endblock -%}
-                        </thead>
-                        {%- block rows -%}
-                            <tbody id="{{ listing.rowsId }}" {{ stimulus_target(controller, 'rows') }}>{{ block('row_list') }}</tbody>
-                        {%- endblock -%}
-                    </table>
-                {%- endblock -%}
-                {%- block spacer -%}
-                    <template {{ stimulus_target(controller, 'spacer') }}><tbody aria-hidden="true" data-infinite-listing-spacer><tr><td data-infinite-listing-spacer-size></td></tr></tbody></template>
-                {%- endblock -%}
-            {%- endif -%}
+                        </table>
+                    {%- endblock -%}
+                    {%- block spacer -%}
+                        <template {{ stimulus_target(controller, 'spacer') }}><tbody aria-hidden="true" data-infinite-listing-spacer><tr><td data-infinite-listing-spacer-size></td></tr></tbody></template>
+                    {%- endblock -%}
+                {%- endif -%}
+            </div>
             {%- block pager -%}
                 <div data-infinite-listing-pager>
                     <div id="{{ listing.prefix }}-more" {{ stimulus_target(controller, 'more') }}>{% if listing.hasMore %}{{ block('next_frame') }}{% endif %}</div>

@@ -17,7 +17,7 @@
 {%- endblock %}
 
 {% block row -%}
-    <div role="row" {{ listing_row_attributes(listing, loop.index0) }}>
+    <div role="row" {{ infinite_listing_row_attributes(listing, loop.index0) }}>
         <div role="cell">{{ row.sortedOn|date('Y-m-d') }}</div>
         <div role="cell">{{ row.document.label }}</div>
     </div>

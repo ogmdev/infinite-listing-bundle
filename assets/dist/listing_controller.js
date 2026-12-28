@@ -4,6 +4,7 @@ import { rowsFromNodes } from './row_store.js';
 
 const HTML_MEDIA_TYPE = 'text/html';
 const STREAM_MEDIA_TYPE = 'text/vnd.turbo-stream.html';
+const UNFOLLOWED_REDIRECT = 'opaqueredirect';
 const UNAUTHORIZED = 401;
 const UNPROCESSABLE_CONTENT = 422;
 const HEADER_ROWS = 1;
@@ -14,7 +15,9 @@ const WINDOWED_ATTRIBUTE = 'data-infinite-listing-windowed';
 function leadsToAnotherPage(response) {
     const isStream = (response.headers.get('Content-Type') ?? '').startsWith(STREAM_MEDIA_TYPE);
 
-    return response.status === UNAUTHORIZED || (response.redirected && response.ok && !isStream);
+    return response.status === UNAUTHORIZED
+        || response.type === UNFOLLOWED_REDIRECT
+        || (response.redirected && response.ok && !isStream);
 }
 
 function afterTurboClonedThePage(callback) {
@@ -28,7 +31,7 @@ function pageWasJustReloaded() {
 }
 
 export default class extends Controller {
-    static targets = ['rows', 'spacer', 'error', 'retry', 'status', 'more'];
+    static targets = ['content', 'rows', 'spacer', 'error', 'retry', 'status', 'more'];
 
     static values = {
         prefix: String,
@@ -163,12 +166,9 @@ export default class extends Controller {
     }
 
     async reload() {
-        if (this.#isCopyOfAWindow) {
-            await this.#replaceListing();
+        if (this.lastCursorValue === '' || this.#isCopyOfAWindow) {
+            await this.#reloadFromThePage();
 
-            return;
-        }
-        if (this.lastCursorValue === '' || this.reloadUrlValue === '') {
             return;
         }
         const url = new URL(this.reloadUrlValue, window.location.href);
@@ -200,17 +200,21 @@ export default class extends Controller {
         }
     }
 
-    async #replaceListing() {
+    async #reloadFromThePage() {
         this.#setBusy(true);
         let listing = null;
         try {
-            const response = await fetch(this.reloadUrlValue, { credentials: 'same-origin', headers: { Accept: HTML_MEDIA_TYPE } });
+            const response = await fetch(this.reloadUrlValue, {
+                credentials: 'same-origin',
+                headers: { Accept: HTML_MEDIA_TYPE },
+                redirect: 'manual',
+            });
             if (leadsToAnotherPage(response)) {
                 this.#leaveForAnotherPage(null);
 
                 return;
             }
-            if (response.ok) {
+            if (response.ok || response.status === UNPROCESSABLE_CONTENT) {
                 const page = new DOMParser().parseFromString(await response.text(), HTML_MEDIA_TYPE);
                 listing = page.querySelector(`[data-infinite-listing="${this.prefixValue}"]`);
             }
@@ -219,13 +223,33 @@ export default class extends Controller {
         } finally {
             this.#setBusy(false);
         }
-        if (listing === null) {
+        const content = listing?.querySelector(this.#targetSelector('content')) ?? null;
+        if (content === null || !this.hasContentTarget) {
             this.#failedReload = true;
             this.#showFailure(null);
 
             return;
         }
-        this.element.replaceWith(document.importNode(listing, true));
+        this.#adopt(listing, content);
+    }
+
+    #adopt(listing, content) {
+        for (const value of ['loaded', 'total', 'last-cursor']) {
+            const attribute = `data-${this.identifier}-${value}-value`;
+            this.element.setAttribute(attribute, listing.getAttribute(attribute) ?? '');
+        }
+        this.#failedReload = false;
+        this.#hideFailure();
+        this.contentTarget.replaceWith(document.importNode(content, true));
+        if (this.hasMoreTarget) {
+            this.moreTarget.innerHTML = listing.querySelector(this.#targetSelector('more'))?.innerHTML ?? '';
+        }
+        this.#virtualizePage();
+        this.#rowsReceived(this.loadedValue, this.lastCursorValue, true, this.totalValue);
+    }
+
+    #targetSelector(name) {
+        return `[data-${this.identifier}-target~="${name}"]`;
     }
 
     #leaveForAnotherPage(frame) {

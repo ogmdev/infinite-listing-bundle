@@ -25,5 +25,8 @@
   or out of the DOM, and the window restarts after a page refresh by morphing.
 - A return through the history gives back the loaded rows and the scroll position; a virtualized
   list restarts from its first batch.
+- `{name}:reload` on an empty list fetches its first rows.
+- A Symfony form passed to the responder is rendered as its view, and an invalid one answers the page
+  with a `422`.
 - Neutral Twig templates and French and English translations.
 - `ogmdev_infinite_listing/doctrine_orm` driver for sylius/grid-bundle 1.16.

@@ -16,6 +16,9 @@ final readonly class GridListingResponder
 {
     public const string LISTING_TEMPLATE = '@OgmdevInfiniteListing/sylius/grid.html.twig';
 
+    /**
+     * @internal
+     */
     public function __construct(
         private GridProviderInterface $grids,
         private GridViewFactoryInterface $views,

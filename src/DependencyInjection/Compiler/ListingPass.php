@@ -102,6 +102,10 @@ final class ListingPass implements CompilerPassInterface
             throw new InvalidArgumentException(\sprintf('The query parameters of the infinite listing "%s" must have distinct names.', $reflection->getName()));
         }
 
+        if (!$listing->singleRowRecords && true === $listing->virtualize) {
+            throw new InvalidArgumentException(\sprintf('The infinite listing "%s" cannot virtualize records of several rows: a virtualized record is one element.', $reflection->getName()));
+        }
+
         return new Definition(ListingDefinition::class, [
             $listing->name,
             $reflection->getName(),
@@ -111,7 +115,7 @@ final class ListingPass implements CompilerPassInterface
             $listing->batchSize ?? $defaults['batchSize'],
             $defaults['untilMaxRows'],
             $listing->countTotal ?? $defaults['countTotal'],
-            $listing->virtualize ?? $defaults['virtualize'],
+            $listing->singleRowRecords ? $listing->virtualize ?? $defaults['virtualize'] : false,
             $listing->overscan ?? $defaults['overscan'],
             $listing->estimatedRowHeight ?? $defaults['estimatedRowHeight'],
             $listing->singleRowRecords,

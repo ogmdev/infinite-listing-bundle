@@ -84,6 +84,65 @@ test('a server error shows the retry instead of Turbo content missing', async ({
     await expect(page.getByText('Content missing')).toHaveCount(0);
 });
 
+test('a reload asked on an empty list brings its first rows without leaving the page', async ({ page }) => {
+    await page.goto('/books?q=nothing-matches');
+    await waitForController(page, 'books');
+    await expect(page.locator('[data-infinite-listing-empty]')).toBeVisible();
+    const loaded = await page.evaluateHandle(() => {
+        const counts = [];
+        window.addEventListener('books:loaded', (event) => counts.push(event.detail.loaded));
+        document.documentElement.setAttribute('data-kept', '');
+        document.querySelector('[data-infinite-listing="books"]').insertAdjacentHTML('afterbegin', '<input id="search-in-listing">');
+
+        return counts;
+    });
+    await page.locator('#search-in-listing').fill('typed');
+    await page.route(/q=nothing-matches/, (route) => route.continue({ url: new URL('/books', route.request().url()).href }));
+
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('books:reload')));
+
+    await expect(page.locator('#books-rows > tr')).toHaveCount(25);
+    await expect(page.locator('html[data-kept]')).toHaveCount(1);
+    await expect(page.locator('#search-in-listing')).toHaveValue('typed');
+    await expect(page.locator('#search-in-listing')).toBeFocused();
+    await expect(page.locator('[data-infinite-listing="books"] [role="status"]')).toHaveText(/^25 lignes chargées/);
+    expect(await loaded.jsonValue()).toEqual([25]);
+    await scrollToBottom(page);
+    await expect(page.locator('#books-rows > tr')).toHaveCount(50);
+});
+
+test('the retry of an empty list takes the rows of a page with an invalid form and keeps the focus', async ({ page }) => {
+    await page.goto('/books?q=nothing-matches');
+    await waitForController(page, 'books');
+    const rows = await (await page.request.get('/books')).text();
+    let status = 500;
+    await page.route(/q=nothing-matches/, (route) => route.fulfill({ status, contentType: 'text/html', body: status === 500 ? '' : rows }));
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('books:reload')));
+    const retry = page.getByRole('button', { name: 'Réessayer' });
+    await expect(retry).toBeVisible();
+
+    status = 422;
+    await retry.press('Enter');
+
+    await expect(page.locator('#books-rows > tr')).toHaveCount(25);
+    await expect(retry).toBeHidden();
+    await expect(page.locator('#books-more')).toBeFocused();
+});
+
+test('a reload of an empty list sent to a login on another origin reloads the page', async ({ page }) => {
+    await page.goto('/books?q=nothing-matches');
+    await waitForController(page, 'books');
+    await page.route(/q=nothing-matches/, (route) => (route.request().isNavigationRequest()
+        ? route.continue()
+        : route.fulfill({ status: 302, headers: { Location: 'https://login.example.com/' } })));
+
+    const reload = page.waitForEvent('framenavigated');
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent('books:reload')));
+    await reload;
+
+    await expect(page).toHaveURL(/\/books\?q=nothing-matches$/);
+});
+
 test('rows rendered with a delay by the application are all kept in order', async ({ page }) => {
     await page.goto('/books');
     await waitForController(page, 'books');

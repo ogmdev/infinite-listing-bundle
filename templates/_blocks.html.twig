@@ -11,7 +11,7 @@
         overscan: listing.overscan,
         estimatedRowHeight: listing.estimatedRowHeight,
         locale: app.locale|replace({'_': '-'}),
-        messages: listing_status_messages(),
+        messages: infinite_listing_status_messages(),
     })
         |stimulus_action(controller, 'requestStarted', 'turbo:before-fetch-request')
         |stimulus_action(controller, 'responseReceived', 'turbo:before-fetch-response')

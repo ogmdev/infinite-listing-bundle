@@ -22,7 +22,7 @@ final readonly class StatusMessages
     /**
      * @return array{loaded: array{forms: list<string>, formOfCount: array<int, int>}, loadedOf: array{forms: list<string>, formOfCount: array<int, int>}}
      */
-    #[AsTwigFunction('listing_status_messages')]
+    #[AsTwigFunction('infinite_listing_status_messages')]
     public function pluralForms(): array
     {
         return [

@@ -13,6 +13,8 @@ use Ogmdev\InfiniteListingBundle\Listing\ListingSource;
 final readonly class ListingRequest
 {
     /**
+     * @internal
+     *
      * @param array<string, mixed> $query
      */
     public function __construct(
@@ -28,6 +30,9 @@ final readonly class ListingRequest
     ) {
     }
 
+    /**
+     * @internal
+     */
     public function window(): Window
     {
         return new Window(

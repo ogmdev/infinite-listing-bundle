@@ -37,6 +37,15 @@ final class ListingPassTest extends TestCase
         self::assertInstanceOf(PassBooks::class, $registry->source('pass-books'));
     }
 
+    public function testRecordsOfSeveralRowsIgnoreTheVirtualizationOfTheBundle(): void
+    {
+        $container = $this->container(PassSeveralRows::class);
+
+        $container->compile(true);
+
+        self::assertFalse($this->registry($container)->definition(PassSeveralRows::class)->virtualize);
+    }
+
     public function testSettingsReadFromTheEnvironmentReachTheDefinitions(): void
     {
         $bundle = new OgmdevInfiniteListingBundle();
@@ -81,6 +90,7 @@ final class ListingPassTest extends TestCase
         yield 'two listings with one name' => [[PassBooks::class, PassBooksTwin::class], 'Two infinite listings are named "pass-books"'];
         yield 'a source without sort key' => [[PassWithoutSortKey::class], 'needs at least one #[SortKey]'];
         yield 'a default sort that is not a key' => [[PassUnknownDefaultSort::class], 'is not one of its sort keys'];
+        yield 'a virtualized record of several rows' => [[PassVirtualizedSeveralRows::class], 'cannot virtualize records of several rows'];
         yield 'a class that is not a source' => [[PassNotASource::class], 'must implement'];
     }
 
@@ -123,6 +133,26 @@ final class ListingPassTest extends TestCase
 #[SortKey('title', 'b.title')]
 #[SortKey('author', ['b.author', 'b.title'])]
 final readonly class PassBooks implements ListingSource
+{
+    public function queryBuilder(?object $criteria): QueryBuilder
+    {
+        throw new \LogicException('Not queried.');
+    }
+}
+
+#[AsInfiniteListing('pass-several-rows', defaultSort: 'title', singleRowRecords: false)]
+#[SortKey('title', 'b.title')]
+final readonly class PassSeveralRows implements ListingSource
+{
+    public function queryBuilder(?object $criteria): QueryBuilder
+    {
+        throw new \LogicException('Not queried.');
+    }
+}
+
+#[AsInfiniteListing('pass-virtualized-several-rows', defaultSort: 'title', virtualize: true, singleRowRecords: false)]
+#[SortKey('title', 'b.title')]
+final readonly class PassVirtualizedSeveralRows implements ListingSource
 {
     public function queryBuilder(?object $criteria): QueryBuilder
     {

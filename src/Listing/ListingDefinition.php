@@ -6,6 +6,9 @@ namespace Ogmdev\InfiniteListingBundle\Listing;
 
 use Ogmdev\InfiniteListingBundle\Attribute\SortKey;
 
+/**
+ * @internal
+ */
 final readonly class ListingDefinition
 {
     public const string NAME_PATTERN = '/^[a-z][a-z0-9-]*$/';
@@ -37,8 +40,6 @@ final readonly class ListingDefinition
     }
 
     /**
-     * @internal
-     *
      * @param list<string> $sortNames
      */
     public static function assertNameAndDefaultSort(string $name, array $sortNames, string $defaultSort): void

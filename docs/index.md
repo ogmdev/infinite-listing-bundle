@@ -35,8 +35,8 @@ ogmdev_infinite_listing:
         estimated_row_height: 48
 ```
 
-Every setting but the secret can be overridden per listing, and every setting reads an environment
-variable: `batch_size: '%env(int:LISTING_BATCH_SIZE)%'`.
+Every setting but `cursor_secret` and `until_max_rows` can be overridden per listing, and every
+setting reads an environment variable: `batch_size: '%env(int:LISTING_BATCH_SIZE)%'`.
 
 ## Declaring a listing
 
@@ -88,6 +88,14 @@ final readonly class AgencyListing implements ListingSource
   are skipped without an error; an `EXISTS` subquery needs neither.
 - Implement `RowsDecorator` as well to turn a batch of entities into rows (a running balance, a
   view object).
+- `singleRowRecords: false` on `#[AsInfiniteListing]` tells that a record renders several rows of the
+  table: `aria-rowcount` and `aria-rowindex`, which would be wrong, are left out. Such a listing does
+  not virtualize, whatever `virtualization.enabled` says, and `virtualize: true` on it is refused: a
+  virtualized record is one element carrying `infinite_listing_row_attributes`.
+- `sortParameter`, `directionParameter`, `cursorParameter` and `untilParameter` rename the query
+  parameters, `sort`, `direction`, `cursor` and `until` by default.
+- The cursor is signed, not encrypted: anyone can read in it the sort values and the identifier of
+  the last row. Do not sort on a value the user must not see.
 
 ## Controller
 
@@ -113,6 +121,31 @@ The same action answers the full page and every batch:
 | Batch with an unreadable, forged or other-sort cursor, or one issued before the columns of the sort changed | `InvalidCursorException` | `422` |
 | Reload of the loaded rows | `Turbo-Frame: {name}-next` and `?until={cursor}` | one `update` stream of every row up to that cursor |
 
+A Symfony form in the context is rendered as its view, as `AbstractController::render()` does, and a
+submitted and invalid one answers the page with a `422`. A batch keeps its `200`.
+
+Two listings on one page need distinct sort and direction parameters. Render both views on the page,
+and answer a batch with the listing it targets:
+
+```php
+#[AsInfiniteListing('contacts', defaultSort: 'name', sortParameter: 'contacts_sort', directionParameter: 'contacts_direction')]
+```
+
+```php
+if ($contacts->fragment) {
+    return $responder->respond($contacts, null, 'agencies/show.html.twig', 'contacts/_listing.html.twig');
+}
+
+$context = $agencies->fragment ? [] : ['contacts' => $responder->view($contacts)];
+
+return $responder->respond($agencies, null, 'agencies/show.html.twig', 'agencies/_listing.html.twig', $context);
+```
+
+```twig
+{{ include('agencies/_listing.html.twig') }}
+{{ include('contacts/_listing.html.twig', {listing: contacts}) }}
+```
+
 ## Templates
 
 One template serves the page and the batches. It extends `@OgmdevInfiniteListing/listing.html.twig` and
@@ -128,7 +161,7 @@ fills two blocks:
 {%- endblock %}
 
 {% block row -%}
-    <tr {{ listing_row_attributes(listing, loop.index0) }}>
+    <tr {{ infinite_listing_row_attributes(listing, loop.index0) }}>
         <td>{{ row.name }}</td>
         <td>{{ row.city ?? '—' }}</td>
     </tr>
@@ -140,7 +173,19 @@ The page includes it: `{{ include('agencies/_listing.html.twig') }}`. Other bloc
 `after_table`, `stream`. The blocks rendered more than once, `listing_attributes`, `row_list`, `row`
 and `next_frame`, come from `@OgmdevInfiniteListing/_blocks.html.twig`. A layout made of `div role="table"` overrides `table`,
 `spacer` and `row` (the demo's `documents` listing does), and passes `element: 'div'` to the sort
-header.
+header. An override of `listing` keeps the `content` target around the table or the empty message: a
+reload of an empty list replaces what it holds.
+
+The content of a Twig component does not see the blocks of the listing. Render them before it:
+
+```twig
+{% block table %}
+    {% set row_list %}{{ block('row_list') }}{% endset %}
+    <twig:Table>
+        <tbody id="{{ listing.rowsId }}" {{ stimulus_target('@ogmdev/infinite-listing-bundle/listing', 'rows') }}>{{ row_list }}</tbody>
+    </twig:Table>
+{% endblock %}
+```
 
 Filters, search and sort are plain GET forms and links: the state lives in the URL and the list
 restarts from its first batch. The sentinel is a `<turbo-frame loading="lazy">` placed after the
@@ -183,7 +228,9 @@ sort or filter included.
   page has been reloaded less than a minute before. Once « Réessayer » is pressed, the focus moves to
   the pager; after that failure or a `422` it reloads the page, which gives a fresh cursor.
 - Events: `{name}:loaded`, `{name}:busy`, `{name}:failed`. Dispatching `{name}:reload` on `window`
-  reloads every loaded row in one response, for instance after an edit that moves a row.
+  reloads the loaded rows in one response, for instance after an edit that moves a row: up to
+  `until_max_rows`, after which the list goes on by batches. An empty list fetches its page and
+  takes its table and its pager; what `before_table` and `after_table` hold stays as it is.
 - With `virtualize`, rows are kept as HTML in memory, two spacers hold the height and only the rows
   in view, plus the overscan, stay in the DOM.
 - A Turbo Stream whose `target` is a row (`{name}-row-{id}`), or an element with an `id` inside a
@@ -195,7 +242,8 @@ sort or filter included.
 - A return through the history is served by Turbo's page cache: the rows already loaded and the
   scroll position come back, and the list goes on from there. A virtualized list, whose rows live in
   memory, comes back on its first batch, with the rows your streams edited or removed since; a
-  row they inserted is not kept.
+  row they inserted is not kept. A page marked `turbo-cache-control: no-cache` is not in that cache: it
+  comes back on its first batch.
 
 ## Authentication
 
@@ -298,7 +346,24 @@ The CPU is shared, every repaint is sent as an encoded image, and a response is 
 wire and in the parser.
 
 - **Compress the stream type.** Add `text/vnd.turbo-stream.html` to nginx's `gzip_types`: without
-  it a batch leaves raw. One such omission cost 2.2 MB per batch of fifty rows.
+  it a batch leaves raw.
 - Keep batches small: several small responses are better than one large one. The default is 25.
-- Count DOM nodes, not only bytes: turn `virtualize` on for long lists or heavy rows. Without it, a
-  measured list fell to 30 fps at 100 heavy rows and 3 fps at 750.
+- Count DOM nodes, not only bytes: turn `virtualize` on for long lists or heavy rows.
+
+## Backward compatibility
+
+Covered by the version number:
+
+- the PHP classes and interfaces, but for what is marked `@internal`: `ListingRequest`,
+  `ListingView` and the responders are received, not built;
+- the configuration, the attributes and their arguments, the Sylius driver and its options;
+- the path of the templates, the name of their blocks, `infinite_listing_row_attributes`;
+- the HTML ids, the `data-*` attributes named under [Templates](#templates), the Stimulus values and
+  the events;
+- the keys of the `ogmdev_infinite_listing` translation domain, not their wording.
+
+Not covered: the format of the cursor, the service ids, `infinite_listing_status_messages`,
+`INFINITE_LISTING_ROW`, the JavaScript modules other than the controller.
+
+Until 1.0, a minor version (0.2) may break one of these, and the changelog says so; a patch version
+(0.1.1) does not.

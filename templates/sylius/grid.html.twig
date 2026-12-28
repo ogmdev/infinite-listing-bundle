@@ -15,7 +15,7 @@
 {%- endblock %}
 
 {% block row -%}
-    <tr {{ listing_row_attributes(listing, loop.index0) }}>
+    <tr {{ infinite_listing_row_attributes(listing, loop.index0) }}>
         {%- for field in grid.definition.enabledFields|sort((a, b) => a.position <=> b.position) -%}
             <td>{{ sylius_grid_render_field(grid, field, row) }}</td>
         {%- endfor -%}

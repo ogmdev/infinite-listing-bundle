@@ -7,12 +7,16 @@ namespace Ogmdev\InfiniteListingBundle\Http;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
 use Ogmdev\InfiniteListingBundle\Listing\RowsDecorator;
 use Ogmdev\InfiniteListingBundle\Twig\ListingView;
+use Symfony\Component\Form\FormInterface;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\UX\Turbo\TurboStreamResponse;
 use Twig\Environment;
 
 final readonly class ListingResponder
 {
+    /**
+     * @internal
+     */
     public function __construct(
         private KeysetPaginator $paginator,
         private Environment $twig,
@@ -49,6 +53,16 @@ final readonly class ListingResponder
      */
     public function render(ListingView $listing, string $pageTemplate, string $listingTemplate, array $context = []): Response
     {
+        $status = Response::HTTP_OK;
+        foreach ($context as $name => $value) {
+            if (!$value instanceof FormInterface) {
+                continue;
+            }
+            if ($value->isSubmitted() && !$value->isValid()) {
+                $status = Response::HTTP_UNPROCESSABLE_ENTITY;
+            }
+            $context[$name] = $value->createView();
+        }
         $context['listing'] = $listing;
 
         if ($listing->fragment()) {
@@ -58,6 +72,6 @@ final readonly class ListingResponder
             ]);
         }
 
-        return new Response($this->twig->render($pageTemplate, $context), headers: ['Vary' => FragmentRequest::FRAME_HEADER]);
+        return new Response($this->twig->render($pageTemplate, $context), $status, ['Vary' => FragmentRequest::FRAME_HEADER]);
     }
 }
