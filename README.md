@@ -6,8 +6,9 @@ Infinite scroll listings for Symfony, without npm and without a build step:
   PostgreSQL and SQLite alike;
 - **Turbo Streams** batches behind a lazy `<turbo-frame>` sentinel, with the filters and the sort
   kept in the URL;
-- a **Stimulus controller** served by AssetMapper: loading, failure and retry states, a reload on
-  `401`, an `aria-live` announcement, and an optional **virtualization** that keeps the DOM bounded;
+- a **Stimulus controller** served by AssetMapper: loading, failure and retry states, a page
+  reload when the session has ended, an `aria-live` announcement, and an optional **virtualization**
+  that keeps the DOM bounded;
 - neutral **Twig templates** overridable block by block, without a single CSS class or inline style;
 - an optional **sylius/grid-bundle** driver that keeps the grid's filters and sorting and replaces
   Pagerfanta by the keyset.

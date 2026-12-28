@@ -20,8 +20,9 @@ final class FragmentUnauthorizedEntryPointTest extends TestCase
      */
     public static function requests(): iterable
     {
-        yield 'a lazy frame' => [['HTTP_TURBO_FRAME' => 'books-next'], Response::HTTP_UNAUTHORIZED];
-        yield 'a stream fetch' => [['HTTP_ACCEPT' => 'text/vnd.turbo-stream.html, text/html'], Response::HTTP_UNAUTHORIZED];
+        yield 'the pager of a listing' => [['HTTP_TURBO_FRAME' => 'books-next'], Response::HTTP_UNAUTHORIZED];
+        yield 'a frame of the application' => [['HTTP_TURBO_FRAME' => 'sidebar'], Response::HTTP_FOUND];
+        yield 'a form submitted by Turbo' => [['HTTP_ACCEPT' => 'text/vnd.turbo-stream.html, text/html'], Response::HTTP_FOUND];
         yield 'a page' => [['HTTP_ACCEPT' => 'text/html'], Response::HTTP_FOUND];
     }
 
@@ -29,7 +30,7 @@ final class FragmentUnauthorizedEntryPointTest extends TestCase
      * @param array<string, string> $server
      */
     #[DataProvider('requests')]
-    public function testAFragmentIsAnswered401AndAPageIsRedirected(array $server, int $status): void
+    public function testABatchIsAnswered401AndAnythingElseIsRedirected(array $server, int $status): void
     {
         $entryPoint = new FragmentUnauthorizedEntryPoint(new class implements AuthenticationEntryPointInterface {
             public function start(Request $request, ?AuthenticationException $authException = null): RedirectResponse

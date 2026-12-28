@@ -4,26 +4,23 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Http;
 
+use Ogmdev\InfiniteListingBundle\Listing\ListingDefinition;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\UX\Turbo\TurboBundle;
 
 /**
  * @internal
  */
 final readonly class FragmentRequest
 {
-    public static function isFragment(Request $request): bool
+    public const string FRAME_HEADER = 'Turbo-Frame';
+
+    public static function targetsAPager(Request $request): bool
     {
-        return $request->headers->has('Turbo-Frame') || self::acceptsStream($request);
+        return str_ends_with((string) $request->headers->get(self::FRAME_HEADER), ListingDefinition::PAGER_SUFFIX);
     }
 
-    public static function targetsFrame(Request $request, string $frameId): bool
+    public static function targetsPagerOf(Request $request, ListingDefinition $definition): bool
     {
-        return $request->headers->get('Turbo-Frame') === $frameId || self::acceptsStream($request);
-    }
-
-    private static function acceptsStream(Request $request): bool
-    {
-        return str_contains((string) $request->headers->get('Accept'), TurboBundle::STREAM_MEDIA_TYPE);
+        return $request->headers->get(self::FRAME_HEADER) === $definition->pagerId();
     }
 }

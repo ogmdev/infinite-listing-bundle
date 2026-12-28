@@ -6,6 +6,19 @@ const STREAM_MEDIA_TYPE = 'text/vnd.turbo-stream.html';
 const UNAUTHORIZED = 401;
 const HEADER_ROWS = 1;
 const ARIA_UNKNOWN_COUNT = -1;
+const RELOAD_LOOP_WINDOW_MS = 60000;
+
+function leadsToAnotherPage(response) {
+    const isStream = (response.headers.get('Content-Type') ?? '').startsWith(STREAM_MEDIA_TYPE);
+
+    return response.status === UNAUTHORIZED || (response.redirected && response.ok && !isStream);
+}
+
+function pageWasJustReloaded() {
+    const [navigation] = performance.getEntriesByType('navigation');
+
+    return navigation?.type === 'reload' && performance.now() < RELOAD_LOOP_WINDOW_MS;
+}
 
 export default class extends Controller {
     static targets = ['rows', 'spacer', 'error', 'retry', 'status', 'more'];
@@ -27,6 +40,7 @@ export default class extends Controller {
     #virtual = null;
     #firstBatch = null;
     #failedReload = false;
+    #pageIsStale = false;
     #onStreamRender = (event) => this.#interceptStream(event);
     #onBeforeCache = () => this.#settleForPageCache();
     #onReloadRequest = () => this.reload();
@@ -70,9 +84,9 @@ export default class extends Controller {
         }
         this.#setBusy(false);
         const { fetchResponse } = event.detail;
-        if (fetchResponse.statusCode === UNAUTHORIZED) {
+        if (leadsToAnotherPage(fetchResponse.response)) {
             event.preventDefault();
-            window.location.reload();
+            this.#leaveForAnotherPage(event.target);
 
             return;
         }
@@ -100,6 +114,11 @@ export default class extends Controller {
     }
 
     retry() {
+        if (this.#pageIsStale) {
+            window.location.reload();
+
+            return;
+        }
         const retryHadFocus = this.hasRetryTarget && this.retryTarget === document.activeElement;
         this.#hideFailure();
         if (retryHadFocus) {
@@ -131,8 +150,8 @@ export default class extends Controller {
                 credentials: 'same-origin',
                 headers: { Accept: STREAM_MEDIA_TYPE, 'Turbo-Frame': this.#pagerId },
             });
-            if (response.status === UNAUTHORIZED) {
-                window.location.reload();
+            if (leadsToAnotherPage(response)) {
+                this.#leaveForAnotherPage(null);
 
                 return;
             }
@@ -150,6 +169,15 @@ export default class extends Controller {
         } finally {
             this.#setBusy(false);
         }
+    }
+
+    #leaveForAnotherPage(frame) {
+        if (pageWasJustReloaded()) {
+            this.#showFailure(frame, true);
+
+            return;
+        }
+        window.location.reload();
     }
 
     get #rowsId() {
@@ -257,7 +285,8 @@ export default class extends Controller {
         this.dispatch('busy', { prefix: this.prefixValue, detail: { busy } });
     }
 
-    #showFailure(frame) {
+    #showFailure(frame, pageIsStale = false) {
+        this.#pageIsStale = pageIsStale;
         if (frame instanceof HTMLElement) {
             frame.hidden = true;
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Symfony\Component\DependencyInjection\Loader\Configurator;
 
 use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
+use Ogmdev\InfiniteListingBundle\Http\ListingRequestFactory;
 use Ogmdev\InfiniteListingBundle\Http\ListingRequestValueResolver;
 use Ogmdev\InfiniteListingBundle\Http\ListingResponder;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
@@ -28,8 +29,11 @@ return static function (ContainerConfigurator $container): void {
         ->args([service('ogmdev_infinite_listing.paginator'), service('twig')]);
     $services->alias(ListingResponder::class, 'ogmdev_infinite_listing.responder');
 
+    $services->set('ogmdev_infinite_listing.request_factory', ListingRequestFactory::class)
+        ->args([service('ogmdev_infinite_listing.cursor_codec')]);
+
     $services->set('ogmdev_infinite_listing.request_value_resolver', ListingRequestValueResolver::class)
-        ->args([service('ogmdev_infinite_listing.registry'), service('ogmdev_infinite_listing.cursor_codec')])
+        ->args([service('ogmdev_infinite_listing.registry'), service('ogmdev_infinite_listing.request_factory')])
         ->tag('controller.targeted_value_resolver', ['name' => ListingRequestValueResolver::class]);
 
     $services->set('ogmdev_infinite_listing.twig.listing_attributes', ListingAttributes::class)

@@ -40,6 +40,8 @@ final class SyliusGridBridgeTest extends WebTestCase
         $ids = Html::ids($page, '#grid-books-rows > tr');
         $next = Html::one($page, 'turbo-frame#grid-books-next')->getAttribute('src');
         self::assertStringContainsString('sorting%5Bauthor%5D=desc', (string) $next);
+        $client->request('GET', (string) $next);
+        self::assertSame($ids, Html::ids(Html::parse((string) $client->getResponse()->getContent()), '#grid-books-rows > tr'));
         while (null !== $next) {
             $stream = $this->fragment($client, $next);
             $content = Html::templateContent(Html::one($stream, 'turbo-stream[target="grid-books-rows"] template'));

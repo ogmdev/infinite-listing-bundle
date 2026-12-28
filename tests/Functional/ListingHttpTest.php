@@ -8,6 +8,7 @@ use Dom\Element;
 use Dom\HTMLDocument;
 use Ogmdev\InfiniteListingBundle\Tests\Application\Fixtures\DemoFixtures;
 use Ogmdev\InfiniteListingBundle\Tests\Support\Html;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
@@ -78,12 +79,38 @@ final class ListingHttpTest extends WebTestCase
         self::assertNotNull($stream->querySelector('turbo-stream[action="remove"][target="books-next"]'));
     }
 
-    public function testAStreamFetchIsAnsweredAsAFragmentToo(): void
+    /**
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function pageRequests(): iterable
+    {
+        yield 'the redirect of a form submitted by Turbo' => [['HTTP_ACCEPT' => self::STREAM.', text/html, application/xhtml+xml']];
+        yield 'a frame of the application' => [['HTTP_TURBO_FRAME' => 'sidebar']];
+        yield 'the pager of another listing' => [['HTTP_TURBO_FRAME' => 'documents-next']];
+    }
+
+    /**
+     * @param array<string, string> $server
+     */
+    #[DataProvider('pageRequests')]
+    public function testOnlyThePagerOfTheListingGetsABatch(array $server): void
     {
         $client = $this->client();
-        $client->request('GET', '/books', server: ['HTTP_ACCEPT' => self::STREAM.', text/html']);
+        $client->request('GET', '/books', server: $server);
 
-        self::assertSame(self::STREAM.'; charset=UTF-8', $client->getResponse()->headers->get('Content-Type'));
+        self::assertStringStartsWith('text/html', (string) $client->getResponse()->headers->get('Content-Type'));
+        self::assertSame('Turbo-Frame', $client->getResponse()->headers->get('Vary'));
+    }
+
+    public function testACursorOpenedAsAPageStartsAtTheFirstRow(): void
+    {
+        $client = $this->client();
+        $first = $this->get($client, '/books');
+        $next = (string) Html::one($first, 'turbo-frame#books-next')->getAttribute('src');
+
+        foreach ([$next, str_replace('cursor=', 'until=', $next)] as $url) {
+            self::assertSame(Html::ids($first, '#books-rows > tr'), Html::ids($this->get($client, $url), '#books-rows > tr'));
+        }
     }
 
     public function testACursorOfAnotherSortIsRefusedWith422(): void
@@ -164,7 +191,7 @@ final class ListingHttpTest extends WebTestCase
         $client = $this->client();
         $lastCursor = (string) Html::one($this->get($client, '/books'), '[data-infinite-listing="books"]')->getAttribute(self::VALUE.'last-cursor-value');
 
-        $client->request('GET', '/books?sort=title&direction=asc&until='.$lastCursor, server: ['HTTP_ACCEPT' => self::STREAM]);
+        $client->request('GET', '/books?sort=title&direction=asc&until='.$lastCursor, server: ['HTTP_TURBO_FRAME' => 'books-next']);
         $stream = Html::parse((string) $client->getResponse()->getContent());
 
         self::assertCount(25, Html::templateContent(Html::one($stream, 'turbo-stream[action="update"][target="books-rows"] template'))->querySelectorAll('tr'));

@@ -18,7 +18,7 @@ final readonly class FragmentUnauthorizedEntryPoint implements AuthenticationEnt
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        if (FragmentRequest::isFragment($request)) {
+        if (FragmentRequest::targetsAPager($request)) {
             return new Response('', Response::HTTP_UNAUTHORIZED, ['Cache-Control' => 'no-store']);
         }
 

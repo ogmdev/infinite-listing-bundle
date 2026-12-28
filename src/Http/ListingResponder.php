@@ -13,8 +13,6 @@ use Twig\Environment;
 
 final readonly class ListingResponder
 {
-    private const string NEGOTIATED_ON = 'Accept, Turbo-Frame';
-
     public function __construct(
         private KeysetPaginator $paginator,
         private Environment $twig,
@@ -56,10 +54,10 @@ final readonly class ListingResponder
         if ($listing->fragment()) {
             return new TurboStreamResponse($this->twig->render($listingTemplate, $context), headers: [
                 'Cache-Control' => 'private, no-store',
-                'Vary' => self::NEGOTIATED_ON,
+                'Vary' => FragmentRequest::FRAME_HEADER,
             ]);
         }
 
-        return new Response($this->twig->render($pageTemplate, $context), headers: ['Vary' => self::NEGOTIATED_ON]);
+        return new Response($this->twig->render($pageTemplate, $context), headers: ['Vary' => FragmentRequest::FRAME_HEADER]);
     }
 }

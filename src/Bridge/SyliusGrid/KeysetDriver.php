@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ogmdev\InfiniteListingBundle\Bridge\SyliusGrid;
 
-use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
+use Ogmdev\InfiniteListingBundle\Http\ListingRequestFactory;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
 use Sylius\Bundle\GridBundle\Doctrine\DataSourceInterface as DoctrineDataSourceInterface;
 use Sylius\Component\Grid\Data\DataSourceInterface;
@@ -25,7 +25,7 @@ final readonly class KeysetDriver implements DriverInterface
     public function __construct(
         private DriverInterface $doctrineDriver,
         private KeysetPaginator $paginator,
-        private CursorCodec $cursors,
+        private ListingRequestFactory $listingRequests,
         private RequestStack $requests,
         private array $defaults,
     ) {
@@ -56,7 +56,7 @@ final readonly class KeysetDriver implements DriverInterface
             throw new \LogicException('The keyset grid driver wraps the Doctrine ORM grid driver.');
         }
 
-        return new KeysetDataSource($dataSource, $this->paginator, $this->cursors, $this->requests, $listing, $settings);
+        return new KeysetDataSource($dataSource, $this->paginator, $this->listingRequests, $this->requests, $listing, $settings);
     }
 
     /**

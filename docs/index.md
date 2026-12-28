@@ -102,10 +102,10 @@ The same action answers the full page and every batch:
 
 | Request | Detected by | Response |
 |---|---|---|
-| Page | neither `Turbo-Frame` nor a stream `Accept` | the page, the first batch read with one extra row, a `COUNT` only with `count_total` |
-| Batch | `Turbo-Frame: {name}-next`, or `Accept` containing `text/vnd.turbo-stream.html` | `200 text/vnd.turbo-stream.html`, never a `COUNT` |
-| Unreadable, forged or other-sort cursor | `InvalidCursorException` | `422` |
-| Reload of the loaded rows | `?until={cursor}` | one `update` stream of every row up to that cursor |
+| Page | any other request, a frame of the application or a form redirected by Turbo included; a cursor in its URL is ignored | the page, the first batch read with one extra row, a `COUNT` only with `count_total` |
+| Batch | `Turbo-Frame: {name}-next` | `200 text/vnd.turbo-stream.html`, never a `COUNT` |
+| Batch with an unreadable, forged or other-sort cursor | `InvalidCursorException` | `422` |
+| Reload of the loaded rows | `Turbo-Frame: {name}-next` and `?until={cursor}` | one `update` stream of every row up to that cursor |
 
 ## Templates
 
@@ -173,7 +173,9 @@ sort or filter included.
 - The `role="status"` region announces « 50 lignes chargées », or « 50 lignes chargées sur 596 » once
   the total is known.
 - A network error or a server error shows the message, a `role="alert"`, and the « Réessayer »
-  button; a `401` reloads the page. Once « Réessayer » is pressed, the focus moves to the pager.
+  button; a `401`, or a redirect to another page, reloads the page, or shows that failure when the
+  page has been reloaded less than a minute before. Once « Réessayer » is pressed, the focus moves to
+  the pager; after that failure it reloads the page.
 - Events: `{name}:loaded`, `{name}:busy`, `{name}:failed`. Dispatching `{name}:reload` on `window`
   reloads every loaded row in one response, for instance after an edit that moves a row.
 - With `virtualize`, rows are kept as HTML in memory, two spacers hold the height and only the rows
@@ -185,8 +187,12 @@ sort or filter included.
 
 ## Authentication
 
-A batch is a `fetch`: redirected to an identity provider, it fails silently. Wrap the firewall's
-entry point so that a fragment gets a `401` instead, which the controller turns into a reload:
+When the session has ended, a batch redirected to a login page of the application reloads the page,
+which leads to that login: nothing to configure.
+
+A redirect to an identity provider on another origin cannot be followed by `fetch`, and the batch
+fails. Wrap the firewall's entry point so that a batch gets a `401` instead, which the controller
+turns into a reload. Any other request, a form included, goes to the wrapped entry point:
 
 ```yaml
 services:
@@ -198,6 +204,15 @@ security:
     firewalls:
         main:
             entry_point: app.listing_entry_point
+```
+
+A name ending in `-next` is therefore reserved to the pagers: do not give it to a frame of yours.
+
+Since Symfony 8.2, an entry point may also implement `ReAuthenticationEntryPointInterface`. The
+wrapper does not, so name yours next to it:
+
+```yaml
+            re_authentication_entry_point: App\Security\KeycloakEntryPoint
 ```
 
 ## Sylius grids

@@ -15,7 +15,7 @@ return static function (ContainerConfigurator $container): void {
         ->args([
             service('sylius.grid_driver.doctrine.orm'),
             service('ogmdev_infinite_listing.paginator'),
-            service('ogmdev_infinite_listing.cursor_codec'),
+            service('ogmdev_infinite_listing.request_factory'),
             service('request_stack'),
             param(OgmdevInfiniteListingBundle::DEFAULTS_PARAMETER),
         ])

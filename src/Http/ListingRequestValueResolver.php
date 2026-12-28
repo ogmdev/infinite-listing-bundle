@@ -5,9 +5,6 @@ declare(strict_types=1);
 namespace Ogmdev\InfiniteListingBundle\Http;
 
 use Ogmdev\InfiniteListingBundle\Attribute\MapListing;
-use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
-use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
-use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingRegistry;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Controller\ValueResolverInterface;
@@ -20,7 +17,7 @@ final readonly class ListingRequestValueResolver implements ValueResolverInterfa
 {
     public function __construct(
         private ListingRegistry $listings,
-        private CursorCodec $cursors,
+        private ListingRequestFactory $requests,
     ) {
     }
 
@@ -39,27 +36,7 @@ final readonly class ListingRequestValueResolver implements ValueResolverInterfa
         $sort = $definition->sortOrDefault($this->stringParameter($request, $parameters['sort']));
         $direction = $definition->directionOrDefault($sort, $this->stringParameter($request, $parameters['direction']));
 
-        return [new ListingRequest(
-            $definition,
-            $this->listings->source($definition->name),
-            $sort,
-            $direction,
-            $this->cursor($request, $parameters['cursor'], $definition->name, $sort, $direction),
-            $this->cursor($request, $parameters['until'], $definition->name, $sort, $direction),
-            FragmentRequest::targetsFrame($request, $definition->pagerId()),
-            $request->getBaseUrl().$request->getPathInfo(),
-            $request->query->all(),
-        )];
-    }
-
-    private function cursor(Request $request, string $parameter, string $listing, string $sort, Direction $direction): ?CursorPayload
-    {
-        $cursor = $this->stringParameter($request, $parameter);
-        if (null === $cursor || '' === $cursor) {
-            return null;
-        }
-
-        return $this->cursors->decode($cursor, $listing, $sort, $direction);
+        return [$this->requests->create($request, $definition, $this->listings->source($definition->name), $sort, $direction, $request->query->all())];
     }
 
     private function stringParameter(Request $request, string $name): ?string

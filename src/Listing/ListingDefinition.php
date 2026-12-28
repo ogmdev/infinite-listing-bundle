@@ -9,6 +9,7 @@ use Ogmdev\InfiniteListingBundle\Attribute\SortKey;
 final readonly class ListingDefinition
 {
     public const string NAME_PATTERN = '/^[a-z][a-z0-9-]*$/';
+    public const string PAGER_SUFFIX = '-next';
 
     /**
      * @param non-empty-array<string, SortKey>                                      $sortKeys
@@ -72,7 +73,7 @@ final readonly class ListingDefinition
 
     public function pagerId(): string
     {
-        return $this->name.'-next';
+        return $this->name.self::PAGER_SUFFIX;
     }
 
     public function rowIdPrefix(): string

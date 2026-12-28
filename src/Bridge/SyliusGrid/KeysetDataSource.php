@@ -8,10 +8,7 @@ use Doctrine\ORM\Query\Expr\OrderBy;
 use Doctrine\ORM\QueryBuilder;
 use Ogmdev\InfiniteListingBundle\Attribute\Column;
 use Ogmdev\InfiniteListingBundle\Attribute\SortKey;
-use Ogmdev\InfiniteListingBundle\Cursor\CursorCodec;
-use Ogmdev\InfiniteListingBundle\Cursor\CursorPayload;
-use Ogmdev\InfiniteListingBundle\Http\FragmentRequest;
-use Ogmdev\InfiniteListingBundle\Http\ListingRequest;
+use Ogmdev\InfiniteListingBundle\Http\ListingRequestFactory;
 use Ogmdev\InfiniteListingBundle\Keyset\KeysetPaginator;
 use Ogmdev\InfiniteListingBundle\Listing\Direction;
 use Ogmdev\InfiniteListingBundle\Listing\ListingDefinition;
@@ -19,7 +16,6 @@ use Ogmdev\InfiniteListingBundle\Twig\ListingView;
 use Sylius\Bundle\GridBundle\Doctrine\DataSourceInterface;
 use Sylius\Component\Grid\Data\ExpressionBuilderInterface;
 use Sylius\Component\Grid\Parameters;
-use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -27,16 +23,13 @@ use Symfony\Component\HttpFoundation\RequestStack;
  */
 final readonly class KeysetDataSource implements DataSourceInterface
 {
-    private const string CURSOR_PARAMETER = 'cursor';
-    private const string UNTIL_PARAMETER = 'until';
-
     /**
      * @param array{batchSize: int, untilMaxRows: int, countTotal: bool, virtualize: bool, overscan: int, estimatedRowHeight: int} $settings
      */
     public function __construct(
         private DataSourceInterface $dataSource,
         private KeysetPaginator $paginator,
-        private CursorCodec $cursors,
+        private ListingRequestFactory $listingRequests,
         private RequestStack $requests,
         private string $listing,
         private array $settings,
@@ -82,22 +75,10 @@ final readonly class KeysetDataSource implements DataSourceInterface
             $this->settings['overscan'],
             $this->settings['estimatedRowHeight'],
             true,
-            ['sort' => '', 'direction' => '', 'cursor' => self::CURSOR_PARAMETER, 'until' => self::UNTIL_PARAMETER],
+            ['sort' => '', 'direction' => '', 'cursor' => 'cursor', 'until' => 'until'],
         );
 
-        $request = $this->requests->getCurrentRequest();
-        $listingRequest = new ListingRequest(
-            $definition,
-            new GridQuerySource($queryBuilder),
-            $sort,
-            $direction,
-            $this->cursor($parameters, self::CURSOR_PARAMETER, $sort, $direction),
-            $this->cursor($parameters, self::UNTIL_PARAMETER, $sort, $direction),
-            $request instanceof Request && FragmentRequest::targetsFrame($request, $definition->pagerId()),
-            $request instanceof Request ? $request->getBaseUrl().$request->getPathInfo() : '',
-            $parameters->all(),
-        );
-
+        $listingRequest = $this->listingRequests->create($this->requests->getCurrentRequest(), $definition, new GridQuerySource($queryBuilder), $sort, $direction, $parameters->all());
         $batch = $this->paginator->fetch($definition, $queryBuilder, $listingRequest->window());
         $criteria = $parameters->get('criteria', []);
 
@@ -138,16 +119,6 @@ final readonly class KeysetDataSource implements DataSourceInterface
         }
 
         return [$columns, $directions[0]];
-    }
-
-    private function cursor(Parameters $parameters, string $name, string $sort, Direction $direction): ?CursorPayload
-    {
-        $cursor = $parameters->get($name);
-        if (!\is_string($cursor) || '' === $cursor) {
-            return null;
-        }
-
-        return $this->cursors->decode($cursor, $this->listing, $sort, $direction);
     }
 
     private static function isActiveCriterion(mixed $criterion): bool
