@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — unreleased
+## 0.1.0 — 2026-12-28
 
 - Keyset cursor bound to its listing, sort and direction, signed, portable across MySQL, MariaDB,
   PostgreSQL and SQLite, with `NULL`s placed first or last on every database. Its seek condition
